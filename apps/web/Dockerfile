@@ -59,7 +59,8 @@ COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/static ./apps/web/
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/prisma ./apps/web/prisma
 
 # We need the prisma CLI to run db:push at runtime
-RUN npm install -g prisma@6.19.3
+# Install locally and ensure nextjs user owns it so it can write to cache/engines
+RUN npm install prisma@6.19.3 && chown -R nextjs:nodejs /app/node_modules
 
 USER nextjs
 
