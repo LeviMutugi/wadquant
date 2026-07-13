@@ -55,10 +55,17 @@ COPY --from=builder /app/apps/web/public ./apps/web/public
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/static ./apps/web/.next/static
 
+# Copy the Prisma schema
+COPY --from=builder --chown=nextjs:nodejs /app/apps/web/prisma ./apps/web/prisma
+
+# We need the prisma CLI to run db:push at runtime
+RUN npm install -g prisma@6.19.3
+
 USER nextjs
 
 EXPOSE 3000
 ENV PORT 3000
 
 # server.js is created by next build from the standalone output
-CMD ["node", "apps/web/server.js"]
+# We use a shell command to push the db schema before starting the server
+CMD ["sh", "-c", "cd apps/web && npx prisma db push --accept-data-loss && cd ../.. && node apps/web/server.js"]
