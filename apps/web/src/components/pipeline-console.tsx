@@ -57,9 +57,60 @@ const PROVIDER_MODELS: Record<string, { value: string; label: string }[]> = {
     { value: "gemini-1.5-flash", label: "Gemini 1.5 Flash" },
   ],
   NVIDIA_NIM: [
+    // 1. General & Reasoning LLMs
+    // GLM Series
+    { value: "thudm/glm-5.2", label: "GLM 5.2 (General & Reasoning)" },
+    { value: "thudm/glm-5.1", label: "GLM 5.1 (General & Reasoning)" },
+    { value: "thudm/glm-4-9b-chat", label: "GLM 4 9B Chat" },
+    // DeepSeek Series
+    { value: "deepseek-ai/deepseek-v4-pro", label: "DeepSeek V4 Pro" },
+    { value: "deepseek-ai/deepseek-v4-flash", label: "DeepSeek V4 Flash" },
+    { value: "deepseek-ai/deepseek-r1", label: "DeepSeek R1" },
+    // Nemotron Series
     { value: "nvidia/nemotron-3-ultra-550b-a55b", label: "Nemotron 3 Ultra 550B" },
-    { value: "nvidia/llama-3.1-nemotron-70b-instruct", label: "Llama 3.1 Nemotron 70B" },
-    { value: "meta/llama3-70b-instruct", label: "Llama 3 70B Instruct" },
+    { value: "nvidia/nemotron-3-70b-chat", label: "Nemotron 3 70B Chat" },
+    { value: "nvidia/nemotron-3-8b-chat", label: "Nemotron 3 8B Chat" },
+    // Mistral AI Series
+    { value: "mistralai/mistral-medium-3.5-128b", label: "Mistral Medium 3.5 128B" },
+    { value: "mistralai/mistral-large-2", label: "Mistral Large 2" },
+    { value: "mistralai/mistral-7b-instruct-v0.3", label: "Mistral 7B Instruct v0.3" },
+    { value: "mistralai/mixtral-8x22b-instruct-v0.1", label: "Mixtral 8x22B Instruct" },
+    { value: "mistralai/mixtral-8x7b-instruct-v0.1", label: "Mixtral 8x7B Instruct" },
+    { value: "mistralai/codestral-22b", label: "Codestral 22B" },
+    // Meta Llama Series
+    { value: "meta/llama-3.3-70b-instruct", label: "Llama 3.3 70B Instruct" },
+    { value: "meta/llama-3.1-405b-instruct", label: "Llama 3.1 405B Instruct" },
+    { value: "meta/llama-3.1-70b-instruct", label: "Llama 3.1 70B Instruct" },
+    { value: "meta/llama-3.1-8b-instruct", label: "Llama 3.1 8B Instruct" },
+    { value: "meta/llama-3-70b-instruct", label: "Llama 3 70B Instruct" },
+    { value: "meta/llama-3-8b-instruct", label: "Llama 3 8B Instruct" },
+    { value: "meta/llama-2-70b-chat", label: "Llama 2 70B Chat" },
+    // Google Gemma Series
+    { value: "google/diffusiongemma-26b-a4b-it", label: "DiffusionGemma 26B" },
+    { value: "google/gemma-2-27b-it", label: "Gemma 2 27B IT" },
+    { value: "google/gemma-2-9b-it", label: "Gemma 2 9B IT" },
+    { value: "google/gemma-7b-it", label: "Gemma 7B IT" },
+    { value: "google/code-gemma-7b", label: "Code Gemma 7B" },
+    { value: "google/recurrentgemma-2b", label: "RecurrentGemma 2B" },
+    // Microsoft Phi Series
+    { value: "microsoft/phi-3.5-moe-instruct", label: "Phi 3.5 MoE Instruct" },
+    { value: "microsoft/phi-3.5-vision-instruct", label: "Phi 3.5 Vision Instruct" },
+    { value: "microsoft/phi-3-medium-128k-instruct", label: "Phi 3 Medium 128K" },
+    { value: "microsoft/phi-3-small-128k-instruct", label: "Phi 3 Small 128K" },
+    { value: "microsoft/phi-3-mini-128k-instruct", label: "Phi 3 Mini 128K" },
+    // Qwen Series
+    { value: "qwen/qwen-2.5-72b-instruct", label: "Qwen 2.5 72B Instruct" },
+    { value: "qwen/qwen-2.5-14b-instruct", label: "Qwen 2.5 14B Instruct" },
+    { value: "qwen/qwen-2.5-7b-instruct", label: "Qwen 2.5 7B Instruct" },
+    { value: "qwen/qwen-2-72b-instruct", label: "Qwen 2 72B Instruct" },
+
+    // 2. Coding & Agentic AI
+    { value: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", label: "Nemotron 3 Nano Omni 30B (Reasoning)" },
+    { value: "step-ai/step-3.7-flash", label: "Step 3.7 Flash" },
+    { value: "minimaxai/minimax-m3", label: "MiniMax M3" },
+    { value: "minimaxai/minimax-m2.7", label: "MiniMax M2.7" },
+    { value: "meta/llama-3-code-70b", label: "Llama 3 Code 70B" },
+    { value: "meta/llama-3-code-8b", label: "Llama 3 Code 8B" },
   ],
   DEEPSEEK: [
     { value: "deepseek-chat", label: "DeepSeek V3 (Chat)" },

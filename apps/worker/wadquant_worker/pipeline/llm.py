@@ -148,7 +148,16 @@ class LLMClient:
         model_lower = self.model.lower()
         is_openai_reasoning = ("api.openai.com" in self.base_url or "openai" in self.model.lower()) and ("o1" in model_lower or "o3" in model_lower) and "openrouter" not in self.base_url
         is_deepseek_reasoning = ("deepseek" in self.base_url or "deepseek" in model_lower) and ("reasoner" in model_lower or "r1" in model_lower) and "openrouter" not in self.base_url
-        is_nvidia_reasoning = ("nvidia" in self.base_url or "nvidia" in model_lower) and ("nemotron" in model_lower or "reasoner" in model_lower or "r1" in model_lower)
+        is_nvidia_reasoning = (
+            ("nvidia" in self.base_url or "nvidia" in model_lower) and
+            (
+                ("nemotron" in model_lower and "chat" not in model_lower) or
+                "reasoner" in model_lower or
+                "reasoning" in model_lower or
+                "r1" in model_lower or
+                "glm-5" in model_lower
+            )
+        )
 
         # Build messages list
         messages = []

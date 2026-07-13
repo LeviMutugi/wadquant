@@ -182,3 +182,83 @@ def test_anthropic_thinking_model(mock_client_cls):
     assert "temperature" not in body
     assert headers["x-api-key"] == "sk-ant-key"
     assert alphas == ["group_rank(close, industry)"]
+
+
+@patch("httpx.Client")
+def test_nvidia_glm5_reasoning_model(mock_client_cls):
+    mock_client = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_client
+    
+    mock_response = MagicMock()
+    mock_response.json.return_value = {
+        "choices": [
+            {
+                "message": {
+                    "role": "assistant",
+                    "content": '["ts_delta(volume, 3)"]'
+                }
+            }
+        ]
+    }
+    mock_client.post.return_value = mock_response
+
+    # GLM 5.2 on NVIDIA NIM
+    client = LLMClient(
+        api_key="nvapi-key",
+        base_url="https://integrate.api.nvidia.com/v1",
+        model="thudm/glm-5.2"
+    )
+
+    alphas = client.propose_alphas(n=1)
+    
+    mock_client.post.assert_called_once()
+    args, kwargs = mock_client.post.call_args
+    body = kwargs["json"]
+    
+    # Should enable reasoning parameters
+    assert body["model"] == "thudm/glm-5.2"
+    assert body["chat_template_kwargs"] == {"enable_thinking": True}
+    assert body["reasoning_budget"] == 16384
+    assert body["temperature"] == 1.0
+    assert alphas == ["ts_delta(volume, 3)"]
+
+
+@patch("httpx.Client")
+def test_nvidia_standard_chat_model(mock_client_cls):
+    mock_client = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_client
+    
+    mock_response = MagicMock()
+    mock_response.json.return_value = {
+        "choices": [
+            {
+                "message": {
+                    "role": "assistant",
+                    "content": '["ts_delta(volume, 3)"]'
+                }
+            }
+        ]
+    }
+    mock_client.post.return_value = mock_response
+
+    # Standard Nemotron Chat model on NVIDIA NIM (should NOT trigger reasoning parameters)
+    client = LLMClient(
+        api_key="nvapi-key",
+        base_url="https://integrate.api.nvidia.com/v1",
+        model="nvidia/nemotron-3-70b-chat"
+    )
+
+    alphas = client.propose_alphas(n=1)
+    
+    mock_client.post.assert_called_once()
+    args, kwargs = mock_client.post.call_args
+    body = kwargs["json"]
+    
+    # Should use default (not reasoning) parameters
+    assert body["model"] == "nvidia/nemotron-3-70b-chat"
+    assert "chat_template_kwargs" not in body
+    assert "reasoning_budget" not in body
+    assert body["temperature"] == 0.7
+    assert body["max_tokens"] == 4096
+    assert alphas == ["ts_delta(volume, 3)"]
+
