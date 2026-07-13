@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+:root {
+  --background: #020617;
+  --foreground: #e2e8f0;
+  --terminal-accent: #34d399;
+  --panel: #0f172a;
+  --grid-line: rgba(51, 65, 85, 0.35);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-terminal-accent: var(--terminal-accent);
+  --font-sans: var(--font-plex-sans);
+  --font-mono: var(--font-plex-mono), var(--font-geist-mono);
+}
+
+body {
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(16, 185, 129, 0.08), transparent),
+    linear-gradient(180deg, #020617 0%, #0a1224 100%);
+  color: var(--foreground);
+  font-family: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  min-height: 100vh;
+}
+
+.terminal-grid {
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.font-mono {
+  font-family: var(--font-plex-mono), var(--font-geist-mono), ui-monospace, monospace;
+}

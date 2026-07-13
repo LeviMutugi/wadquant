@@ -1,0 +1,292 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  image         String?
+  googleId      String?   @unique
+  emailVerified DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  memberships   TenantMember[]
+}
+
+/// Auth.js OAuth account (Google)
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+/// Multi-tenant org / workspace (seat limits via maxBrainAccounts)
+model Tenant {
+  id               String   @id @default(cuid())
+  name             String
+  slug             String   @unique
+  maxBrainAccounts Int      @default(1)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  members         TenantMember[]
+  brainAccounts   BrainAccount[]
+  llmKeys         LlmKey[]
+  pipelineRuns    PipelineRun[]
+  alphas          Alpha[]
+  knowledgeDocs   KnowledgeDoc[]
+  jobs            Job[]
+  quotaSnapshots  QuotaSnapshot[]
+  submitQueue     SubmitQueueItem[]
+}
+
+model TenantMember {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String
+  role      String   @default("OWNER") // OWNER | ADMIN | MEMBER
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+}
+
+model BrainAccount {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  email              String
+  label              String?
+  /// AES-256-GCM ciphertext (base64)
+  encryptedPassword  String    @db.Text
+  /// AES-256-GCM IV (base64)
+  passwordIv         String
+  /// Optional auth tag if stored separately (base64); may be appended in ciphertext
+  passwordAuthTag    String?
+  personaStatus      String    @default("NOT_STARTED") // NOT_STARTED | PENDING | COMPLETED | FAILED
+  lastAuthAt         DateTime?
+  lastAuthError      String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pipelineRuns    PipelineRun[]
+  quotaSnapshots  QuotaSnapshot[]
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+}
+
+model LlmKey {
+  id            String   @id @default(cuid())
+  tenantId      String
+  provider      String // OPENROUTER | GOOGLE_AI_STUDIO | NVIDIA_NIM | …
+  label         String?
+  encryptedKey  String   @db.Text
+  keyIv         String
+  keyAuthTag    String?
+  baseUrl       String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, provider, label])
+  @@index([tenantId])
+}
+
+model PipelineRun {
+  id                 String   @id @default(cuid())
+  tenantId           String
+  brainAccountId     String?
+  status             String   @default("PENDING") // PENDING | RUNNING | PAUSED | COMPLETED | FAILED | KILLED
+  config             Json
+  autonomyMode       String   @default("AUTO") // AUTO | ASSISTED | MANUAL
+  reviewBeforeSubmit Boolean  @default(false)
+  /// When true, auto-submit is enabled (default ON per product defaults)
+  autoSubmit         Boolean  @default(true)
+  paused             Boolean  @default(false)
+  progressMessage    String?
+  progressPercent    Int?
+  error              String?
+  startedAt          DateTime?
+  finishedAt         DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brainAccount BrainAccount? @relation(fields: [brainAccountId], references: [id], onDelete: SetNull)
+  simulations  Simulation[]
+  jobs         Job[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, createdAt])
+}
+
+model Alpha {
+  id              String   @id @default(cuid())
+  tenantId        String
+  brainAlphaId    String?
+  expression      String   @db.Text
+  settings        Json?
+  /// Metrics from BRAIN only — never invent client-side
+  metrics         Json?
+  /// is.checks PASS/FAIL from BRAIN — never invent
+  checks          Json?
+  status          String   @default("DRAFT")
+  lineageParentId String?
+  hash            String?
+  astFingerprint  String?
+  pnlVector       Json?
+  name            String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant         Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lineageParent  Alpha?            @relation("AlphaLineage", fields: [lineageParentId], references: [id], onDelete: SetNull)
+  children       Alpha[]           @relation("AlphaLineage")
+  simulations    Simulation[]
+  submitQueue    SubmitQueueItem[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, hash])
+  @@index([lineageParentId])
+  @@index([brainAlphaId])
+}
+
+model Simulation {
+  id                 String   @id @default(cuid())
+  pipelineRunId      String
+  alphaId            String?
+  status             String   @default("PENDING")
+  rateLimitRemaining Int?
+  error              String?  @db.Text
+  locationUrl        String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  pipelineRun PipelineRun @relation(fields: [pipelineRunId], references: [id], onDelete: Cascade)
+  alpha       Alpha?      @relation(fields: [alphaId], references: [id], onDelete: SetNull)
+
+  @@index([pipelineRunId])
+  @@index([alphaId])
+}
+
+model KnowledgeDoc {
+  id                 String   @id @default(cuid())
+  tenantId           String
+  filename           String
+  kind               String // TXT | MD | PDF
+  storagePath        String?
+  contentHash        String?
+  extractedSummaries Json?
+  hashes             Json?
+  status             String   @default("UPLOADED") // UPLOADED | EXTRACTING | READY | FAILED
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+/// Postgres-backed job queue polled by the Python worker
+model Job {
+  id            String    @id @default(cuid())
+  tenantId      String
+  type          String
+  payload       Json
+  status        String    @default("PENDING") // PENDING | LEASED | RUNNING | COMPLETED | FAILED | CANCELLED
+  attempt       Int       @default(0)
+  maxAttempts   Int       @default(3)
+  leasedUntil   DateTime?
+  leasedBy      String?
+  progressMsg   String?
+  progressPct   Int?
+  result        Json?
+  error         String?   @db.Text
+  pipelineRunId String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pipelineRun PipelineRun? @relation(fields: [pipelineRunId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([tenantId, status])
+  @@index([leasedUntil])
+}
+
+model QuotaSnapshot {
+  id              String   @id @default(cuid())
+  tenantId        String
+  brainAccountId  String
+  remaining       Int
+  limit           Int?
+  resetAt         DateTime?
+  raw             Json?
+  createdAt       DateTime @default(now())
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brainAccount BrainAccount @relation(fields: [brainAccountId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([brainAccountId, createdAt])
+}
+
+model SubmitQueueItem {
+  id         String   @id @default(cuid())
+  tenantId   String
+  alphaId    String
+  status     String   @default("PENDING") // PENDING | APPROVED | SUBMITTING | SUBMITTED | REJECTED | CANCELLED
+  force      Boolean  @default(false)
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  alpha  Alpha  @relation(fields: [alphaId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status])
+  @@index([alphaId])
+}
