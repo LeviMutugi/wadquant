@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
     const pythonCmd = fs.existsSync(venvPythonPath) ? `"${venvPythonPath}"` : "python";
     const sandboxScript = path.join(workspaceRoot, "apps/worker/wadquant_worker/pipeline/sandbox.py");
 
-    return new Promise((resolve) => {
+    return new Promise<Response>((resolve) => {
       // Spawn python evaluation process
       const child = exec(`${pythonCmd} "${sandboxScript}"`, { cwd: workspaceRoot }, (err, stdout, stderr) => {
         if (err) {
