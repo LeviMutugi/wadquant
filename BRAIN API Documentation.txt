@@ -1,0 +1,933 @@
+Documentation
+Next: BRAIN API
+❗Understanding simulation limits
+Table of Contents
+What counts as a simulation?
+Tracking simulations on the Platform
+Tracking simulations using BRAIN API
+Simulation limit details in API response
+Managing simulation limits
+How to use simulations effectively?
+Analyze data fields
+Use BRAIN Labs for deeper insights
+Utilize Alpha statistics
+Optimize search space
+Select data fields
+Select operators
+Select parameters
+Select neutralization
+Tips
+The simulation limit encourages high yield research, ensure optimal system performance and fair usage for all consultants. Here's what you need to know:
+
+What counts as a simulation?
+All successful simulations are counted, including child simulations in multi-simulations and simulations of previously existing Alphas. Duplicate Alphas that you simulate are not removed from the count.
+
+Tracking simulations on the Platform
+The Alphas page with Today or Yesterday filter on Date Created can help estimate your simulation count. However, if you simulate the same Alpha on different days, the simulation will count, but the Alpha will only appear under the date it was first simulated. Simulating the same Alpha on different days consumes your simulation quota, even though you do not see Alpha on Alphas page for Today.
+
+Tracking simulations using BRAIN API
+Simulation limit details in API response
+When posting a simulation, the response headers provide:
+
+X-Ratelimit-Limit: Total daily simulation limit.
+X-Ratelimit-Remaining: Remaining simulations for the day.
+X-Ratelimit-Reset: Time (in seconds) until the limit resets.
+Example:
+simulate_response.headers["x-ratelimit-limit"],
+simulate_response.headers["x-ratelimit-remaining"],
+simulate_response.headers["x-ratelimit-reset"]
+
+Managing simulation limits
+To avoid exceeding the daily limit:
+
+Plan simulations effectively to avoid wasting your daily quota.
+Monitor your simulation count and pause or stop when nearing the limit.
+If using the API, implement logic to handle limits, such as pausing simulations when the count reaches the limit and resuming after the reset.
+On the Platform interface, a warning message will appear when less than 1,000 simulations remain: You are 987 simulations away from breaching the daily simulation limit. If you exceed this limit, you will not be able to run additional simulations until tomorrow (EST time zone). Please plan accordingly.
+How to use simulations effectively?
+Analyze data fields
+To maximize the effectiveness of your simulations, it's essential to analyze the data fields available on the Platform and use the information provided on the Data page. The Data page includes useful details such as:
+
+Coverage: The percentage of instruments in the universe covered by the data field.
+Date Coverage: The percentage of days with data available over a 10-year period. Ensure sufficient historical data for meaningful back testing.
+Description: Explains the context of the data field, helping you understand its potential use cases. It can also be used to identify similar fields. Fields with similar descriptions might represent overlapping or related data. You can use tools like LLMs (Large Language Models) to find similar data field efficiently. Avoid technical fields such as timestamps, dates, or symbol identifiers (e.g., ISIN, CUSIP) that are unlikely to contribute to Alpha generation.
+Alpha Count: The number of Alphas that have used this data field. A low Alpha count might indicate untapped potential, while a high count could suggest the data field is well-explored.
+User Count: The number of users who have utilized this data field. This can indicate how popular or challenging the data field is.
+Use BRAIN Labs for deeper insights
+Visualize data fields: Use BRAIN Labs to explore data fields in detail. Analyze daily coverage, turnover, typical values, and correlations with returns.
+Experiment with data fields and Python: In BRAIN Labs, you can recreate operators using Python to test how they affect the data field and its correlation with returns. This process can help you identify promising transformations and refine your approach.
+Utilize Alpha statistics
+When simulating an Alpha, review additional PnLs and statistics:
+
+Risk-handled performance: Simulates using SLOW_AND_FAST neutralization.
+Investability-constrained performance: Simulates using MaxTrade ON.
+Optimize search space
+simulation_cutoff.png
+To make the most of your simulations, it's important to restrict your search space initially and focus on testing one element at a time. Once a signal is found, you can expand and refine your approach by testing similar elements
+
+Select data fields
+If you are working with a large dataset, analyze the descriptions of data fields and exclude irrelevant fields (e.g., timestamps, dates, or symbol identifiers like ISIN or CUSIP).
+Select only one data field from a group of similar fields to test for an initial signal. For example, if you have fields like implied_volatility_call_30, implied_volatility_call_120, and implied_volatility_call_360, start with just one (e.g., implied_volatility_call_30).
+Once a signal is found, you can experiment with substituting similar fields to improve the Alpha.
+Select operators
+Operators can be grouped into categories, such as:
+Aggregational: ts_mean, ts_median, ts_sum.
+Delta-based: ts_delta, ts_av_diff, ts_zscore.
+Group-based: group_zscore, group_rank.
+Start by testing only one operator from a group (e.g., ts_mean for aggregational operators).
+If a signal is found, try replacing it with similar operators from the same group (e.g., switch from ts_mean to ts_median or ts_stddev) to explore variations.
+Select parameters
+For time series operators, start with a single timeframe.
+For fast signals, use shorter timeframes (e.g., 5, 10 or 21 days).
+For slow signals, use longer timeframes (e.g., 63, 121 or 252 days).
+Once a signal is found, experiment with other timeframes to see if the signal improves.
+Select neutralization
+Applies to both -- in-code neutralization and neutralization in settings.
+
+Market: For single-country regions.
+Country: For multi-country regions.
+Industry: For industry-specific neutralization.
+Combined neutralization in code: Country + Industry, for multi-country regions.
+Risk neutralization:
+If you see a signal in the risk-handled performance (e.g., SLOW_AND_FAST neutralization), you can experiment with similar settings like SLOW, FAST, CROWDING, or REVERSION_AND_MOMENTUM. These are variations of SLOW_AND_FAST and may yield better results.
+STATISTICAL neutralization is different, so should be tested separately.
+Begin by testing one neutralization type (e.g., market neutralization).
+If a signal is found, try other neutralization settings (e.g., industry, subindustry, sector) to refine the Alpha further.
+Tips
+Run 10-50 simulations initially to test the search space. If no signal is found, edit the template before running the full search space.
+Simulate daily to avoid wasting your simulation quota
+
+
+Documentation
+Next: How can you avoid duplicate simulations?
+BRAIN API
+Table of Contents
+Examples
+Signing In
+Biometrics Sign In
+Simulating an Alpha
+Waiting for an Alpha Simulation to End and Retrieving Results
+Getting Record Sets of Alpha Simulations
+API Documentation
+/authentication
+/simulations
+/alphas
+/alphas/<alpha_id>/recordsets
+/alphas/<alpha_id>/recordsets/<record set name>
+Additional Details
+/users/<userid>/activities/diversity
+Troubleshooting common API error messages
+The BRAIN platform sports a rich API library you can use to automate requests to perform certain actions, such as testing alpha expressions with a range of values.
+
+This document will detail a few common actions, such as how to sign in and send an alpha for simulation using the API, as well as describe the API behind these actions. We will use Python’s Requests library to illustrate these examples, but you can communicate with the API endpoints using any programming language you prefer.
+
+Examples
+Signing In
+To sign in to the platform, invoke the /authentication endpoint using a POST request with a basic authorization header. An example using the Python Requests is shown below.
+
+
+import requests
+import json
+from os.path import expanduser
+
+# Create a session to persistently store the headers
+s = requests.Session()
+
+# Save credentials from JSON file in home directory into session
+with open(expanduser('~/.brain_credentials'), 'r') as f:
+    s.auth = tuple(json.load(f))
+
+# Send a POST request to the /authentication API
+response = s.post('https://api.worldquantbrain.com/authentication')
+
+You can create a JSON file with the name '.brain_credentials' in your home directory to store your credentials for use in the code above. An example of the JSON file contents can be as follows:
+
+["<email>","<password>"]
+
+If the query is successful, a JSON Web Token (JWT) is returned that you can use as a header for subsequent requests and is cached by the session.
+
+Biometrics Sign In
+If you have biometrics sign in enabled, the above request will return with a “status code 401” response, as well as a header location that you need to access through the browser to proceed with the biometric authentication.
+
+
+WWW-Authenticate: persona
+Location: /authentication/persona?inquiry=inq_ZQZkqAXPqQL7Vym9aPELnghV
+
+You will have to access the abovementioned location through the browser. In this example, the URL will be https://api.worldquantbrain.com/authentication/persona?inquiry=inq_ZQZkqAXPqQL7Vym9aPELnghV, which you can obtain by combining the response URL and the Location header as below:
+
+
+from urllib.parse import urljoin
+
+# Check status code for next action
+if response.status_code == requests.status_codes.codes.unauthorized:
+    if response.headers["WWW-Authenticate"] == "persona":
+        # Outputs the URL to access through the browser to complete biometrics authentication
+        input("Complete biometrics authentication and press any key to continue: " + urljoin(response.url, response.headers["Location"]))
+        s.post(urljoin(response.url, response.headers["Location"]))
+    else:
+        print("incorrect email and password")
+
+Simulating an Alpha
+After finishing authentication, you can send alphas for simulation by sending a JSON object consisting of the settings of the simulation and the expression through a POST request to the /simulations API endpoint.
+
+
+simulation_data = {
+    'type': 'REGULAR',
+    'settings': {
+        'instrumentType': 'EQUITY',
+        'region': 'USA',
+        'universe': 'TOP3000',
+        'delay': 1,
+        'decay': 15,
+        'neutralization': 'SUBINDUSTRY',
+        'truncation': 0.08,
+        'maxTrade': 'ON',
+        'pasteurization': 'ON',
+        'testPeriod': 'P1Y6M',
+        'unitHandling': 'VERIFY',
+        'nanHandling': 'OFF',
+        'language': 'FASTEXPR',
+        'visualization': False,
+    },
+    'regular': 'close'
+}
+simulation_response = s.post('https://api.worldquantbrain.com/simulations', json=simulation_data)
+
+Waiting for an Alpha Simulation to End and Retrieving Results
+You can check the progress of the simulation of the alpha by sending a GET request to the URL provided by the HTTP response returned when sending an alpha for simulation, under the header “Location.” If the alpha is still in the midst of simulation, a “Retry-After” header is returned and the script should wait for the specified amount of seconds before querying the URL again.
+
+Once the simulation finishes, the response to the GET request will include a JSON object in the body where you can retrieve the alpha id in the “alpha” field, which you can then pass on to the /alphas API endpoint to retrieve the result.
+
+
+from time import sleep
+
+simulation_progress_url = simulation_response.headers['Location']
+finished = False
+while True:
+    simulation_progress = s.get(simulation_progress_url)
+    if simulation_progress.headers.get("Retry-After", 0) == 0:
+        break
+    print("Sleeping for " + simulation_progress.headers["Retry-After"] + " seconds")
+    sleep(float(simulation_progress.headers["Retry-After"]))
+print("Alpha done simulating, getting alpha details")
+alpha_id = simulation_progress.json()["alpha"]
+alpha = s.get("https://api.worldquantbrain.com/alphas/" + alpha_id)
+
+Getting Record Sets of Alpha Simulations
+You can obtain the record set containing the information of your simulations, such as PnL and Sharpe ratio, for each trading day by sending a GET request to the /alphas/<alpha_id>/recordsets/<record set name>.
+
+The example code below shows how to obtain PnL information over the simulation period
+
+
+from time import sleep
+
+finished = False
+while True:
+    pnl = s.get("https://api.worldquantbrain.com/alphas/" + alpha_id + "/recordsets/pnl")
+    if pnl.headers.get("Retry-After", 0) == 0:
+        break
+    print("Sleeping for " + pnl.headers["Retry-After"] + " seconds")
+    sleep(float(pnl.headers["Retry-After"]))
+print("PnL retrieved")
+
+API Documentation
+/authentication
+GET
+
+Retrieves the current state of the client’s authentication.
+
+Request:
+
+GET /authentication
+Cookie: jwt=<JWT>
+
+Response:
+If the client is not currently authenticated:
+
+
+204 No Content
+
+If the client is currently authenticated, then the user id and token expiry information is returned:
+
+
+200 OK
+{
+    "user": {
+        "id": "<string:user id>"
+    },
+    "token": {
+        "expiry": <number:time until expiry in seconds>
+    },
+    "permissions": [
+        "PERMISSION",
+        "..."
+    ]
+}
+
+POST
+
+Authenticates the client using basic authentication. The user may be required to solve a reCAPTCHA and then be locked out if they have had too many authentication attempts. The client is notified if a reCAPTCHA is required in the response to an unsuccessful POST.
+
+If a user requires web authentication, a 401 message is returned with a response body containing the credential create or GET options.
+
+Request:
+
+POST /authentication
+Authorization: Basic <Base64(user email:password)>
+{
+    "recaptcha": "<string:reCAPTCHA response if required>"
+    "expiry": "<number:time until expiry in seconds, must be between 1 and 14400>"
+}
+
+Response:
+If the authentication is successful, the authentication cookie is set and the user id and token expiry information is returned:
+
+
+201 Created
+Set-Cookie: t=<JWT>; httponly; Path=/; secure
+{
+    "user": {"id": "<string:user id>"},
+    "token": {"expiry": <number:time until expiry in seconds>},
+    "permissions": ["PERMISSION", "..."]
+}
+
+If the credentials are invalid:
+
+
+401 Unauthorized
+{
+    "detail": "<unauthorized code>"
+}
+
+If the credentials are invalid and a reCAPTCHA is required:
+
+
+401 Unauthorized
+{
+    "detail": "<unauthorized code>",
+    "recaptcha": [
+        "This field is required."
+    ]
+}
+
+DELETE
+
+Deletes the authentication state by deleting the authentication cookie and invalidating the JWT.
+
+Request:
+
+DELETE /authentication
+Cookie: t=<JWT>
+
+Response:
+If deleting authentication state is successful:
+
+
+204 OK
+Set-Cookie:t=; expires=Thu, 01-Jan-1970 00:00:00 GMT; Max-Age=0; Path=/
+{
+}
+
+If the authentication status is invalid:
+
+
+401 Unauthorized
+{
+    "detail": "INVALID_CREDENTIALS"
+}
+
+/simulations
+OPTIONS
+
+Gets the details about the available properties, their types, requirements and allowed values.
+
+Request:
+
+OPTIONS /simulations
+
+Response:
+
+200 Ok
+{
+    actions: {
+        POST: {
+            id: {
+                type: "string",
+                required: false,
+                readOnly: true
+            },
+            ...
+}
+
+POST
+
+Creates a new simulation.
+
+Request:
+
+POST /simulations
+{
+    "type": "<string: the simulation type: REGULAR or SUPER>",
+    "settings": {
+        "instrumentType": "<string: the simulation instrument type, see OPTIONS for a list of available instrument type>",
+        "region": "<string: the simulation region, see OPTIONS for a list of available regions>",
+        "universe": "<string: the simulation universe, see OPTIONS for a list of available universes>",
+        "delay": <number: 0 or 1 delay>,
+        "decay": <number: the decay>,
+        "neutralization": "<string: the simulation neutralization, see OPTIONS for a list of available neutralizations>",
+        "truncation": <number: the truncation>,
+        "pasteurization": "<string: the simulation pasteurization, see OPTIONS for list of available pasteurization>",
+         “testPeriod": "< string: Duration. Example: P1Y6M >",
+        "unitHandling": "<string: the simulation unit handling, see OPTIONS for list of available unit handling>",
+        "nanHandling": "<string: the simulation NaN handling, see OPTIONS for list of available NaN handling>",
+        "selectionHandling": "<string: the selection handling for the SUPER simulations, see OPTIONS for a list of available selection handling>",
+        "selectionLimit": "<string: the selection limit for the SUPER simulations>",
+        "language": "<string: the language, see OPTIONS for a list of available languages>",
+        "visualization": <boolean: the visualization>,
+    }
+    "regular": "<string: the code for the REGULAR simulation>"
+    "combo": "<string: the combo for the SUPER simulation>"
+    "selection": "<string: the selection for the SUPER simulation>"
+}
+
+Multiple simulations can be run by posting an array of length 2..10 of the above simulation objects. The user requires the MULTI_SIMULATION permission to allow multiple simulations. See /authentication to get the user’s permissions. Also the settings for the simulation must be compatible, they must have the same simulation type, instrument type, region, delay and language.
+
+
+[
+    {"type":"REGULAR",...},
+    {"type":"REGULAR",...},
+    ...
+]
+
+Progress of multi-simulations is tracked by a parent simulation object. A child simulation is created for each of the multi-simulation objects. The list of child simulation ids are available when the parent simulation is complete.
+
+Response:
+If the simulation request was processed successfully, you will get the following response:
+
+
+201 Created
+Location: /simulations/<simulation id>
+
+Updates to the simulation can be obtained from GET /simulations/<simulation id>. If a request is invalid, an array of validation errors will be returned for each property with an error. For example:
+
+
+400 Bad Request
+{
+    "type": [
+        "\"X\" is not a valid choice."
+    ],
+    "settings": {
+        "region": [
+            "This field is required."
+        ]
+    }
+}
+
+GET
+
+Retrieves the current state of simulation.
+
+Request:
+
+GET /simulations/<simulation id>
+
+Response:
+If the simulation is still in progress, the progress is returned:
+
+
+200 OK
+Retry-After: <seconds>
+{
+    "progress": <number: 0..1 progress of the asynchronous request if available>
+}
+
+If the simulation is complete, the response body matches the POST response body with additional properties below.
+
+If multiple simulations were submitted, the child simulation ids will be included. The details of the child simulations are available at GET /simulations/<child simulation id>
+
+
+200 OK
+{
+    "id": "<string:simulation id>",
+    "parent": "<string:parent simulation id if this simulation is a child>",
+    "children": [ <array: child simulation ids if this simulation is a parent>
+        "<string:simulation id>",
+        ...
+    ],
+    "status": "<string: the simulation status: WAITING, SIMULATING, CANCELLED, COMPLETE, WARNING, ERROR, TIMEOUT, or FAIL>",
+    "message": "<string:error message, if the status = ERROR and a message is available>"
+    "location": { <object: code location if status = ERROR and the error is related to the code>
+        "property": "<string: the code property with the error: 'regular', 'combo', or 'selection'>"
+        "line": <number: the line number of the error in the code>,
+        "start": <number: the start column of the error in the line>,
+        "end": <number: the end column of the error in the line>,
+    }
+    "progress": <number: 0..1 simulation progress if the status = SIMULATING>
+    "alpha": "<string: the id of the generated Alpha only available when status = COMPLETE or WARNING and simulation type = SIMULATE>"
+    ...<the request object data>...
+}
+
+/alphas
+This API endpoint manages alphas. Alphas are created by submitting simulations. See /simulations.
+
+GET
+
+Retrieves the alpha. Alpha ids can be obtained from the alpha of a simulation response object.
+
+Request:
+
+GET /alphas/<alpha id>
+
+Response::
+
+200 OK
+{
+    "id": "<string:alpha id>",
+    "type": "<string: the simulation type: REGULAR or SUPER>",
+    "settings": {
+        …
+    }
+    "regular": {
+        …
+    },
+    "combo": {
+        …
+    },
+    "selection": {
+        …
+    },
+    …
+}
+
+/alphas/<alpha_id>/recordsets
+GET
+
+Request:
+
+GET /alphas/<alpha id>/recordsets
+
+Lists the record sets available for the Alpha.
+
+Response:
+
+200 OK
+{
+    "count": <number: the number of record sets>,
+    "results": [
+        {
+            "name": "<string: the name of the record set>",
+            "title": "<string: the human readable name of the record set>"
+        },
+        ...
+    ]
+}
+
+Example including all record sets:
+
+
+{
+    "count": 19,
+    "results": [
+        {
+        "name": "pnl",
+        "title": "PnL"
+        },
+        {
+        "name": "sharpe",
+        "title": "Sharpe"
+        },
+        {
+        "name": "turnover",
+        "title": "Turnover"
+        },
+        {
+        "name": "daily-pnl",
+        "title": "Daily PnL"
+        },
+        {
+        "name": "yearly-stats",
+        "title": "Yearly Stats"
+        },
+        {
+        "name": "coverage",
+        "title": "Coverage of Universe"
+        },
+        {
+        "name": "coverage-by-industry",
+        "title": "Coverage by Industry"
+        },
+        {
+        "name": "coverage-by-sector",
+        "title": "Coverage by Sector"
+        },
+        {
+        "name": "average-size-by-industry",
+        "title": "Average Size by Industry"
+        },
+        {
+        "name": "average-size-by-sector",
+        "title": "Average Size by Sector"
+        },
+        {
+        "name": "average-size-by-capitalization",
+        "title": "Average Size by Capitalization"
+        },
+        {
+        "name": "pnl-by-industry",
+        "title": "PnL by Industry"
+        },
+        {
+        "name": "pnl-by-sector",
+        "title": "PnL by Sector"
+        },
+        {
+        "name": "pnl-by-capitalization",
+        "title": "PnL by Capitalization"
+        },
+        {
+        "name": "sharpe-by-industry",
+        "title": "Sharpe by Industry"
+        },
+        {
+        "name": "sharpe-by-sector",
+        "title": "Sharpe by Sector"
+        },
+        {
+        "name": "sharpe-by-capitalization",
+        "title": "Sharpe by Capitalization"
+        },
+        {
+        "name": "average-value-by-industry",
+        "title": "Abs Average Value by Industry"
+        },
+        {
+        "name": "average-value-by-sector",
+        "title": "Abs Average Value by Sector"
+        }
+    ]
+}  
+
+/alphas/<alpha_id>/recordsets/<record set name>
+GET
+
+Request:
+
+GET /alphas/<alpha id>/recordsets/<record set name>
+
+Response:
+Retrieves the given record set.
+
+Depending on the record set there will be different properties:
+
+
+pnl: ... date , pnl , sharpe , ...
+sharpe: ... date , sharpe , ...
+coverage: ... date , instruments , ...
+coverage-by-industry: ... series , software , chemicals , ... the industries ...
+coverage-by-sector: ... series , technology , financial , ... the sector ...
+average-size-by-capitalization: ... 020 , 2040 , 4060 , 6080 , 80100 , ...
+average-size-by-sector: ... technology , financial , ... the sectors ...
+average-size-by-industry: ... software , chemicals , ... the industries ...
+pnl-by-capitalization: ... date , pnlDivTwo , 020 , 2040 , 4060 , 6080 , 80100 , ...
+pnl-by-sector: ... date , pnlDivTwo , technology , basicMaterials , ... the sectors ...
+pnl-by-industry: ... date , pnlDivTwo , software , chemicals , ... the industries ...
+sharpe-by-capitalization: ... 020 , 2040 , 4060 , 6080 , 80100 , ...
+sharpe-by-sector: ... technology , basicMaterials , ... the sectors ...
+sharpe-by-industry: ... software , chemicals , ... the industries ...
+average-value-by-sector: ... date , technology , basicMaterials , ... the sectors ...
+average-value-by-industry: ... date , software , chemicals , ... the industries ...
+turnover: ... date , turnover , ...
+
+Additional Details
+Record Sets
+
+Some responses include tabular record sets. These can be used for tables and charting. They are encoded efficiently as follows:
+
+
+{
+    "schema": {
+        "name": "<string: the name of the record set>",
+        "title": "<string: the human readable name of the record set>",
+        "properties": [ <array: the record set properties>
+            {
+                "name": "<string: the name of the property>"
+                "title": "<string: the human readable name of the property>"
+                "type": "<string: data type of the property: string, integer, decimal, amount, percent, permyriad, date, time, datetime, year>"
+            },
+        ...]
+    "records": [ <array: the records>
+        [
+            <array: the record property values>
+        ],
+    ...]
+}
+
+The type can be used by the client to format numbers. Amounts are generally formatted in thousands "1.2K", millions "1.2M", billions "1.2B". Percent and permyriad (basis points) are formatted as "1.23%", "1.23‱" respectively.
+
+/users/<userid>/activities/diversity
+GET
+
+Request:
+
+/users/<userid>/activities/diversity
+
+Provide alpha submission breakdown by Region, Delay, and Data Category.
+
+Return recordset with parameters:
+
+/users/<userid>/activities/diversity?grouping=region,delay,dataCategory
+
+Alpha shall belong to a Dataset Category if it uses a data field in a dataset from the Dataset Category.
+
+Response:
+
+200 OK
+
+{
+
+'alphas': [
+
+{
+
+'alphaCount': <integer of alpha count>,
+
+'delay': <integer of delay>,
+
+'region': <string of region>,
+
+'dataCategory': {'name': <string name of data category>, 'id': <string id of data category> }
+
+},
+
+...
+
+],
+
+'count': <integer of all alpha count>
+
+}
+
+Troubleshooting common API error messages
+Invalid data field
+A data field was wrongly used in your Alpha expression. Check if you are using vector data fields with vector operators, or if you have included a matrix data field in a vector operator.
+Empty output from ace_lib function
+Some of your inputs might be invalid. Check through your inputs to the function. If the invalid input is a dataset or data field, check if the dataset or data field is still on the platform through the Data Explorer.
+Got invalid input at index 0, must be an event data
+An invalid input was detected. Check if you are passing a constant into a vector operator.
+Prev: ❗Understanding simulation limits
+
+
+
+How can you avoid duplicate simulations?
+Table of Contents
+Potential steps to implement a local hash-based simulation cache
+Hash your Alpha configuration
+Set up cache file
+Add simulation to the cache
+Check if an Alpha was already simulated
+Examples
+Build alpha configuration
+Filter out alphas that were already simulated (using the cache)
+Run multi-simulation only for new alphas
+Tips for success
+When you simulate Alphas automatically or with an LLM, you can easily end up simulating the same Alpha more than once without noticing. A simulation hash cache can help you detect these exact duplicates and reuse the existing alpha_id instead of running the simulation again, so you do not waste your simulation quota on repetitive simulations.
+
+In practice, it is a simple table (for example, a parquet file) with columns such as alpha_hashed, alpha_id, and date_created, where each row represents a previously simulated Alpha. An Alpha configuration dictionary is the JSON-like object you send to the /simulations endpoint, containing the simulation type, settings, and expression, for example:
+
+simulation_data = {
+    "type": "REGULAR",
+    "settings": {
+        "instrumentType": "EQUITY",
+        "region": "USA",
+        "universe": "TOP3000",
+        "delay": 1,
+        "decay": 15,
+        "neutralization": "SUBINDUSTRY",
+        "truncation": 0.08,
+        "pasteurization": "ON",
+        "testPeriod": "P1Y6M",
+        "unitHandling": "VERIFY",
+        "nanHandling": "OFF",
+        "language": "FASTEXPR",
+        "visualization": False,
+    },
+    "regular": "close",
+}
+You can avoid duplicates by adding a pre-check step before each simulation:
+
+Build the Alpha configuration dictionary (alpha_dict) you plan to send to the API.
+Compute a hash of this dictionary.
+Look up this hash in your local cache:
+If found -> retrieve the alpha_id and skip the simulation
+If not found -> run the simulation, then add the new hash + alpha_id to the cache.
+This way your machine won’t send an identical Alpha twic
+Potential steps to implement a local hash-based simulation cache
+Below is a minimal Python example.
+
+Hash your Alpha configuration
+from datetime import datetime, timezone
+
+def add_to_cache(alpha_dict: dict, alpha_id: str):
+    # Ensure cache exists
+    if not os.path.exists(CACHE_PATH):
+        create_simulation_cache()
+
+    alpha_hashed = hash_alpha(alpha_dict)
+
+    # Load existing cache
+    t = pd.read_parquet(CACHE_PATH)
+
+    # Append new record
+    new_row = {
+        "alpha_hashed": alpha_hashed,
+        "alpha_id": alpha_id,
+        "date_created": datetime.now(timezone.utc),
+    }
+
+    t = pd.concat([t, pd.DataFrame([new_row])], ignore_index=True)
+    t.to_parquet(CACHE_PATH, index=False)
+import hashlib
+import json
+
+def hash_alpha(alpha_dict: dict) -> str:
+alpha_str = json.dumps(alpha_dict, sort_keys=True)
+return hashlib.sha256(alpha_str.encode("utf-8")).hexdigest()
+
+import hashlib
+import json
+
+def hash_alpha(alpha_dict: dict) -> str:
+    alpha_str = json.dumps(alpha_dict, sort_keys=True)
+    return hashlib.sha256(alpha_str.encode("utf-8")).hexdigest()
+Set up cache file
+import os
+import pandas as pd
+
+CACHE_PATH = "simulation_cache.parquet"
+
+def create_simulation_cache():
+if not os.path.exists(CACHE_PATH):
+df = pd.DataFrame(columns=["alpha_hashed", "alpha_id", "date_created"])
+df.to_parquet(CACHE_PATH, index=False)
+
+import os
+import pandas as pd
+
+CACHE_PATH = "simulation_cache.parquet"
+
+def create_simulation_cache():
+    if not os.path.exists(CACHE_PATH):
+        df = pd.DataFrame(columns=["alpha_hashed", "alpha_id", "date_created"])
+        df.to_parquet(CACHE_PATH, index=False)
+Add simulation to the cache
+from datetime import datetime, timezone
+
+def add_to_cache(alpha_dict: dict, alpha_id: str):
+    # Ensure cache exists
+    if not os.path.exists(CACHE_PATH):
+        create_simulation_cache()
+
+    alpha_hashed = hash_alpha(alpha_dict)
+
+    # Load existing cache
+    t = pd.read_parquet(CACHE_PATH)
+
+    # Append new record
+    new_row = {
+        "alpha_hashed": alpha_hashed,
+        "alpha_id": alpha_id,
+        "date_created": datetime.now(timezone.utc),
+    }
+
+    t = pd.concat([t, pd.DataFrame([new_row])], ignore_index=True)
+    t.to_parquet(CACHE_PATH, index=False)
+Check if an Alpha was already simulated
+from typing import Optional
+
+def check_if_alpha_already_simulated(alpha_dict: dict) -> Optional[str]:
+if not os.path.exists(CACHE_PATH):
+return None
+
+alpha_hashed = hash_alpha(alpha_dict)
+t = pd.read_parquet(CACHE_PATH)
+
+matches = t.loc[t["alpha_hashed"] == alpha_hashed]
+if len(matches) == 0:
+return None
+
+return matches.iloc[0]["alpha_id"]
+
+from typing import Optional
+
+def check_if_alpha_already_simulated(alpha_dict: dict) -> Optional[str]:
+    if not os.path.exists(CACHE_PATH):
+        return None
+
+    alpha_hashed = hash_alpha(alpha_dict)
+    t = pd.read_parquet(CACHE_PATH)
+
+    matches = t.loc[t["alpha_hashed"] == alpha_hashed]
+    if len(matches) == 0:
+        return None
+
+    return matches.iloc[0]["alpha_id"]
+Examples
+Integrate this into your existing BRAIN API workflow
+
+Build alpha configuration
+alpha_list = [
+    ace.generate_alpha(
+        regular=x,
+        region="USA",
+        universe="TOP1000",
+        delay=1,
+        truncation=0.08,
+    )
+    for x in expression_list
+]
+Filter out alphas that were already simulated (using the cache)
+new_alpha_list = []
+reused_alpha_ids = []
+
+for alpha_dict in alpha_list:
+    existing_alpha_id = check_if_alpha_already_simulated(alpha_dict)
+    if existing_alpha_id is not None:
+        reused_alpha_ids.append(
+            {"alpha_id": existing_alpha_id, "simulate_data": alpha_dict}
+        )
+    else:
+        new_alpha_list.append(alpha_dict)
+
+print(f"Found {len(reused_alpha_ids)} duplicates, {len(new_alpha_list)} new alphas to simulate.")
+
+# If everything is a duplicate, you can stop here
+if not new_alpha_list:
+    stats_list_result = []  # Optionally fetch stats for reused_alpha_ids here
+Run multi-simulation only for new alphas
+else:
+    multisim_results = ace.simulate_alpha_list_multi(
+        ace_session,
+        new_alpha_list,
+        limit_of_concurrent_simulations=1,
+        limit_of_multi_simulations=8,
+    )
+Tips for success
+Hash the full configuration:
+Include expression(s) and all relevant settings (region, universe, delay, truncation, etc.).
+If you use generate_alpha function from ace_lib, hashing its output dictionary is enough.
+Consider cleanup:
+If the file grows large, you can delete older entries
+Prev: BRAIN API
+
+Documentation for ACE API Library [Gold]
+Table of Contents
+ACE Package and instructions
+ACE Package and instructions
+Download our Alpha Creation Engine from here
+The Alpha Creation Engine is designed to automate the process of simulating and analyzing Alphas via Python. Here's what's included:
+
+ace_lib.py - contains main functions that interact with the API.
+helpful_functions.py - provides additional functions. These functions transform outputs into dataframes and load data from the Data Explorer.
+how_to_use.ipynb - Jupyter notebook that demonstrates how to use the `ace_lib.py` and `helpful_functions.py` libraries for alpha simulation and results analysis.
+requirements.txt - lists all the Python modules and their respective versions needed to run our Alpha Creation Engine. This ensures you have the correct environment setup for smooth operation.
+README.md - provides instructions on how to install the required Anaconda package.

@@ -1,0 +1,121 @@
+"""OpenAI-compatible LLM client via OpenRouter (BYOK from job payload)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from typing import Any
+
+import httpx
+
+logger = logging.getLogger(__name__)
+
+
+class LLMClient:
+    def __init__(
+        self,
+        api_key: str,
+        *,
+        base_url: str = "https://openrouter.ai/api/v1",
+        model: str = "deepseek/deepseek-chat",
+        timeout: float = 60.0,
+    ) -> None:
+        self.api_key = api_key
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.timeout = timeout
+
+    @classmethod
+    def from_payload_or_env(
+        cls,
+        payload: dict[str, Any] | None,
+        *,
+        env_key: str = "",
+        env_base: str = "https://openrouter.ai/api/v1",
+        env_model: str = "deepseek/deepseek-chat",
+    ) -> LLMClient | None:
+        payload = payload or {}
+        # BYOK from job payload takes precedence
+        key = (
+            payload.get("openrouter_api_key")
+            or payload.get("llm_api_key")
+            or payload.get("api_key")
+            or env_key
+        )
+        if not key:
+            return None
+        base = payload.get("llm_base_url") or payload.get("openrouter_base_url") or env_base
+        model = payload.get("llm_model") or payload.get("openrouter_model") or env_model
+        return cls(str(key), base_url=str(base), model=str(model))
+
+    def propose_alphas(
+        self,
+        *,
+        n: int = 5,
+        region: str = "USA",
+        fields: list[str] | None = None,
+        feedback: str | None = None,
+    ) -> list[str]:
+        fields = fields or ["close", "volume", "vwap", "returns"]
+        system = (
+            "You are a quantitative researcher writing WorldQuant BRAIN FASTEXPR alphas. "
+            "Return ONLY a JSON array of expression strings. No markdown."
+        )
+        user = (
+            f"Propose {n} diverse REGULAR FASTEXPR alpha expressions for region={region}. "
+            f"Prefer fields from: {', '.join(fields[:20])}. "
+            "Use operators like ts_delta, ts_rank, ts_zscore, group_rank, rank. "
+        )
+        if feedback:
+            user += f" Feedback from prior fails: {feedback[:500]}"
+
+        try:
+            content = self._chat(system, user)
+        except Exception as e:
+            logger.warning("LLM chat failed: %s", e)
+            return []
+
+        return _parse_expr_list(content)
+
+
+    def _chat(self, system: str, user: str) -> str:
+        url = f"{self.base_url}/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+        body = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "temperature": 0.7,
+        }
+        with httpx.Client(timeout=self.timeout) as client:
+            r = client.post(url, headers=headers, json=body)
+            r.raise_for_status()
+            data = r.json()
+        return data["choices"][0]["message"]["content"]
+
+
+def _parse_expr_list(content: str) -> list[str]:
+    content = content.strip()
+    # Strip markdown fences
+    if content.startswith("```"):
+        content = re.sub(r"^```(?:json)?\s*", "", content)
+        content = re.sub(r"\s*```$", "", content)
+    try:
+        data = json.loads(content)
+        if isinstance(data, list):
+            return [str(x).strip() for x in data if str(x).strip()]
+    except json.JSONDecodeError:
+        pass
+    # Fallback: line-based
+    exprs = []
+    for line in content.splitlines():
+        line = line.strip().strip("-").strip("`").strip()
+        if line and not line.startswith("#") and "(" in line:
+            exprs.append(line)
+    return exprs

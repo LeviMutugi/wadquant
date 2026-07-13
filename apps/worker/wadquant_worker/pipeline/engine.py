@@ -1,0 +1,800 @@
+"""Core pipeline engine: generate → dedupe → multi-sim → score → refine → corr → submit."""
+
+from __future__ import annotations
+
+import logging
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+from wadquant_brain.client import BrainClient, BrainQuotaError
+from wadquant_brain.hash_cache import HashCache, config_sha256
+from wadquant_brain.models import AlphaResult
+from wadquant_worker.config import WorkerConfig
+from wadquant_worker.pipeline.correlation import CorrelationGate
+from wadquant_worker.pipeline.generator import AlphaGenerator, Candidate, chunk_for_multi_sim
+from wadquant_worker.pipeline.kb import MonotoneKB
+from wadquant_worker.pipeline.llm import LLMClient
+from wadquant_worker.pipeline.refine import RefineEngine
+from wadquant_worker.pipeline.scoring import score_alpha
+
+logger = logging.getLogger(__name__)
+
+ProgressFn = Callable[[dict[str, Any]], None]
+FetchCredsFn = Callable[[str], dict[str, Any] | None]
+FetchLlmFn = Callable[[str, str | None], list[dict[str, Any]]]
+UpdateBrainFn = Callable[[dict[str, Any]], bool]
+
+# Web (uppercase) + standalone (lowercase) → internal handler key
+_JOB_TYPE_MAP: dict[str, str] = {
+    "PIPELINE_RUN": "pipeline_run",
+    "pipeline_run": "pipeline_run",
+    "SIMULATE_ALPHA": "simulate_alpha",
+    "simulate_alpha": "simulate_alpha",
+    "simulate_batch": "simulate_batch",
+    "SUBMIT_ALPHA": "submit",
+    "submit": "submit",
+    "refine": "refine",
+    "BRAIN_AUTH": "brain_auth",
+    "BRAIN_PERSONA_POLL": "brain_auth",
+    "brain_auth": "brain_auth",
+    "QUOTA_SYNC": "quota_sync",
+    "quota_sync": "quota_sync",
+    "KB_EXTRACT": "kb_ingest",
+    "kb_ingest": "kb_ingest",
+}
+
+
+@dataclass
+class PipelineResult:
+    job_id: str
+    job_type: str
+    candidates_generated: int = 0
+    simulated: int = 0
+    passed: int = 0
+    submitted: int = 0
+    refined: int = 0
+    abandoned: int = 0
+    losers_marked: int = 0
+    quota_paused: bool = False
+    alphas: list[dict[str, Any]] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+    review_queue: list[dict[str, Any]] = field(default_factory=list)
+
+
+class PipelineEngine:
+    def __init__(
+        self,
+        config: WorkerConfig,
+        brain: BrainClient | None = None,
+        *,
+        on_alpha: Callable[[dict[str, Any]], None] | None = None,
+        on_simulation: Callable[[dict[str, Any]], None] | None = None,
+        fetch_brain_credentials: FetchCredsFn | None = None,
+        fetch_llm_keys: FetchLlmFn | None = None,
+        update_brain_status: UpdateBrainFn | None = None,
+    ) -> None:
+        self.config = config
+        self.kb = MonotoneKB(config.kb_path)
+        self.hash_cache = HashCache(config.hash_cache_path)
+        self.brain = brain or BrainClient(
+            base_url=config.brain_api_url,
+            email=config.brain_email,
+            password=config.brain_password,
+            mock=config.brain_mock,
+            rate_floor=config.rate_limit_floor,
+            hash_cache=self.hash_cache,
+        )
+        self.corr_gate = CorrelationGate(threshold=config.corr_threshold)
+        self.on_alpha = on_alpha
+        self.on_simulation = on_simulation
+        self.fetch_brain_credentials = fetch_brain_credentials
+        self.fetch_llm_keys = fetch_llm_keys
+        self.update_brain_status = update_brain_status
+        self.generator = AlphaGenerator(kb=self.kb)
+        self.refine = RefineEngine(self.generator)
+        self._progress: ProgressFn | None = None
+
+    def run_job(
+        self,
+        job: dict[str, Any],
+        *,
+        progress: ProgressFn | None = None,
+    ) -> PipelineResult:
+        raw_type = str(job.get("type") or job.get("job_type") or "pipeline_run")
+        job_type = _JOB_TYPE_MAP.get(raw_type, _JOB_TYPE_MAP.get(raw_type.upper(), "pipeline_run"))
+        job_id = str(job.get("id") or f"local_{uuid.uuid4().hex[:8]}")
+        payload = job.get("payload") or job.get("params") or {}
+        if not isinstance(payload, dict):
+            payload = {}
+        # Web may also put tenantId on the leased job root
+        if "tenantId" not in payload and job.get("tenantId"):
+            payload = {**payload, "tenantId": job["tenantId"]}
+
+        payload = self._normalize_payload(job_type, payload)
+        self._progress = progress
+
+        handlers = {
+            "pipeline_run": self._run_pipeline,
+            "simulate_batch": self._run_simulate_batch,
+            "simulate_alpha": self._run_simulate_alpha,
+            "refine": self._run_refine,
+            "submit": self._run_submit,
+            "kb_ingest": self._run_kb_ingest,
+            "brain_auth": self._run_brain_auth,
+            "quota_sync": self._run_quota_sync,
+        }
+        handler = handlers.get(job_type, self._run_pipeline)
+        try:
+            return handler(job_id, job_type, payload, progress=progress)
+        finally:
+            self._progress = None
+
+    def _normalize_payload(self, job_type: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Flatten web PipelineRunJobPayload (nested config.settings) for the engine."""
+        out = dict(payload)
+        config = out.get("config") if isinstance(out.get("config"), dict) else {}
+        settings = config.get("settings") if isinstance(config.get("settings"), dict) else {}
+        if isinstance(out.get("settings"), dict):
+            settings = {**settings, **out["settings"]}
+
+        for key in ("region", "universe", "delay", "decay", "neutralization", "instrumentType", "language"):
+            if key in settings and key not in out:
+                out[key] = settings[key]
+
+        if "batch_size" not in out and config.get("maxSimulations"):
+            # Cap a single generation wave; full maxSimulations is a run budget
+            out["batch_size"] = min(int(config["maxSimulations"]), self.config.default_batch_size)
+
+        if config.get("correlationThreshold") is not None:
+            out.setdefault("correlation_threshold", config["correlationThreshold"])
+            self.corr_gate.threshold = float(config["correlationThreshold"])
+
+        if config.get("injectExpressions"):
+            out.setdefault("inject_expressions", config["injectExpressions"])
+
+        # Autonomy / review from web enums
+        autonomy = out.get("autonomyMode") or out.get("autonomy") or "AUTO"
+        if isinstance(autonomy, str):
+            autonomy_l = autonomy.lower()
+        else:
+            autonomy_l = "auto"
+        if out.get("reviewBeforeSubmit") or autonomy_l in ("assisted", "manual", "review"):
+            out["review_mode"] = True
+            out["autonomy"] = "review"
+        else:
+            out.setdefault("autonomy", "auto")
+
+        auto_submit = out.get("autoSubmit")
+        if auto_submit is False or out.get("review_mode"):
+            out["submit"] = False
+        elif auto_submit is True:
+            out["submit"] = True
+
+        if out.get("mock") and not self.config.brain_mock:
+            self.brain.mock = True
+            self.config.brain_mock = True
+
+        return out
+
+    # ---------------------------------------------------------- pipeline_run
+    def _run_pipeline(
+        self,
+        job_id: str,
+        job_type: str,
+        payload: dict[str, Any],
+        *,
+        progress: ProgressFn | None = None,
+    ) -> PipelineResult:
+        result = PipelineResult(job_id=job_id, job_type=job_type)
+        autonomy = payload.get("autonomy", "auto")  # auto | review
+        review_mode = self.config.review_mode or autonomy == "review" or payload.get("review_mode")
+        batch_size = int(payload.get("batch_size") or self.config.default_batch_size)
+        multi_size = int(payload.get("multi_sim_size") or self.config.multi_sim_size)
+        multi_size = max(2, min(10, multi_size))
+        do_refine = payload.get("refine", True)
+        do_submit = payload.get("submit", True) and not review_mode
+
+        self._ensure_brain(payload)
+        self._wire_llm(payload)
+
+        def report(stage: str, **extra: Any) -> None:
+            if progress:
+                progress({"stage": stage, "job_id": job_id, **extra})
+
+        report("generate", batch_size=batch_size, pipelineRunId=payload.get("pipelineRunId"))
+        # Prefer injected expressions from web when present
+        inject = payload.get("inject_expressions") or payload.get("injectExpressions") or []
+        if inject:
+            candidates = []
+            for expr in inject:
+                c = self.generator._make_candidate(
+                    str(expr),
+                    payload.get("region", "USA"),
+                    payload.get("universe", "TOP3000"),
+                    int(payload.get("delay", 1)),
+                    source="inject",
+                )
+                if c and self.generator._accept(c):
+                    candidates.append(c)
+            # Fill remaining with generated
+            if len(candidates) < batch_size:
+                more = self.generator.generate_batch(
+                    batch_size - len(candidates), payload=payload
+                )
+                candidates.extend(more)
+        else:
+            candidates = self.generator.generate_batch(batch_size, payload=payload)
+        result.candidates_generated = len(candidates)
+        report("dedupe", count=len(candidates), pipelineRunId=payload.get("pipelineRunId"))
+
+        # Local correlation / near-dupe filter
+        filtered: list[Candidate] = []
+        for c in candidates:
+            decision = self.corr_gate.register_local(c)
+            if decision.allowed:
+                filtered.append(c)
+            else:
+                logger.debug("filtered %s: %s", c.config.regular[:40], decision.reason)
+
+        report("simulate", count=len(filtered))
+        sim_pairs = self._simulate_batches(filtered, multi_size, result, report)
+
+        passed_pairs: list[tuple[Candidate, AlphaResult]] = []
+        fail_pairs: list[tuple[Candidate, AlphaResult]] = []
+
+        for cand, alpha in sim_pairs:
+            self._emit_alpha(cand, alpha, result)
+            if alpha.all_pass:
+                passed_pairs.append((cand, alpha))
+                result.passed += 1
+            else:
+                fail_pairs.append((cand, alpha))
+                self._mark_loser(cand, alpha, result)
+
+        # Dynamic refine
+        if do_refine and fail_pairs and not result.quota_paused:
+            report("refine", fail_count=len(fail_pairs))
+            refined_passed = self._refine_loop(fail_pairs, multi_size, result, report)
+            for cand, alpha in refined_passed:
+                passed_pairs.append((cand, alpha))
+                result.passed += 1
+
+        # Correlation + submit
+        for cand, alpha in passed_pairs:
+            ok = self._gate_and_maybe_submit(cand, alpha, result, do_submit=do_submit, review_mode=bool(review_mode))
+            if ok and do_submit:
+                result.submitted += 1
+
+        report(
+            "done",
+            passed=result.passed,
+            submitted=result.submitted,
+            simulated=result.simulated,
+        )
+        return result
+
+    def _simulate_batches(
+        self,
+        candidates: list[Candidate],
+        multi_size: int,
+        result: PipelineResult,
+        report: Callable[..., None],
+    ) -> list[tuple[Candidate, AlphaResult]]:
+        pairs: list[tuple[Candidate, AlphaResult]] = []
+        chunks = chunk_for_multi_sim(candidates, multi_size)
+
+        for chunk in chunks:
+            if result.quota_paused:
+                # Continue local ranking without sims
+                break
+            decision = self.brain.pacer.can_simulate(len(chunk))
+            if not decision.allowed:
+                result.quota_paused = True
+                result.errors.append(f"quota: {decision.reason}")
+                report("quota_pause", sleep=decision.sleep_seconds)
+                # Local generation continues elsewhere; sleep briefly then break sim
+                if decision.sleep_seconds and decision.sleep_seconds < 5:
+                    time.sleep(decision.sleep_seconds)
+                break
+
+            try:
+                if len(chunk) == 1:
+                    sim_results = [self.brain.simulate(chunk[0].config)]
+                else:
+                    sim_results = self.brain.multi_simulate([c.config for c in chunk])
+            except BrainQuotaError as e:
+                result.quota_paused = True
+                result.errors.append(str(e))
+                report("quota_pause", reset=e.reset_seconds)
+                break
+            except Exception as e:
+                result.errors.append(str(e))
+                logger.exception("simulate batch failed")
+                continue
+
+            for cand, sim in zip(chunk, sim_results):
+                result.simulated += 1
+                if self.on_simulation:
+                    self.on_simulation(
+                        {
+                            "expression": cand.config.regular,
+                            "alpha_id": sim.alpha.alpha_id if sim.alpha else None,
+                            "status": "ok" if sim.completed else "error",
+                            "payload": cand.config.canonical_dict(),
+                        }
+                    )
+                if not sim.completed or not sim.alpha:
+                    err_alpha = AlphaResult(
+                        alpha_id="",
+                        config=cand.config,
+                        error=sim.error or "incomplete",
+                    )
+                    pairs.append((cand, err_alpha))
+                    continue
+                pairs.append((cand, sim.alpha))
+                self.corr_gate.remember(cand)
+        return pairs
+
+    def _refine_loop(
+        self,
+        fail_pairs: list[tuple[Candidate, AlphaResult]],
+        multi_size: int,
+        result: PipelineResult,
+        report: Callable[..., None],
+    ) -> list[tuple[Candidate, AlphaResult]]:
+        tracks = self.refine.seed_from_results(fail_pairs)
+        # Cap tracks for budget
+        tracks = tracks[: min(10, len(tracks))]
+        passed: list[tuple[Candidate, AlphaResult]] = []
+
+        rounds = 0
+        max_rounds = 5
+        while rounds < max_rounds and not result.quota_paused:
+            rounds += 1
+            active = self.refine.active_tracks()
+            if not active:
+                break
+            mutants: list[Candidate] = []
+            track_for: list = []
+            for track in active[:5]:
+                ms = self.refine.next_mutations(track)
+                for m in ms:
+                    mutants.append(m)
+                    track_for.append(track)
+
+            if not mutants:
+                break
+
+            pairs = self._simulate_batches(mutants, multi_size, result, report)
+            result.refined += len(pairs)
+
+            for (cand, alpha), track in zip(pairs, track_for[: len(pairs)]):
+                self.refine.record_result(track, cand, alpha)
+                self._emit_alpha(cand, alpha, result)
+                if alpha.all_pass:
+                    passed.append((cand, alpha))
+                    track.abandoned = True
+                    track.abandon_reason = "passed"
+                else:
+                    self._mark_loser(cand, alpha, result)
+
+            result.abandoned = sum(1 for t in self.refine.tracks if t.abandoned)
+            report("refine_round", round=rounds, passed=len(passed), abandoned=result.abandoned)
+
+        return passed
+
+    def _gate_and_maybe_submit(
+        self,
+        cand: Candidate,
+        alpha: AlphaResult,
+        result: PipelineResult,
+        *,
+        do_submit: bool,
+        review_mode: bool,
+    ) -> bool:
+        # Platform corr before submit
+        if alpha.alpha_id:
+            # Optional PnL pearson
+            try:
+                pnl = self.brain.get_pnl(alpha.alpha_id)
+                if pnl:
+                    pnl_dec = self.corr_gate.check_pnl(pnl)
+                    if not pnl_dec.allowed:
+                        result.errors.append(f"pnl_corr block {alpha.alpha_id}")
+                        self._mark_loser(cand, alpha, result, reason="pnl_corr")
+                        return False
+                    self.corr_gate.remember(cand, pnl)
+            except Exception:
+                pass
+
+            corr = self.corr_gate.check_platform(self.brain, alpha.alpha_id)
+            if not corr.allowed:
+                result.errors.append(f"corr block {alpha.alpha_id}: {corr.reason}")
+                self._mark_loser(cand, alpha, result, reason=corr.reason)
+                return False
+
+            # Refresh submission checks
+            try:
+                checks = self.brain.get_check_submission(alpha.alpha_id)
+                if checks:
+                    alpha.checks = checks
+                    if not alpha.all_pass:
+                        self._mark_loser(cand, alpha, result, reason="check_submission")
+                        return False
+            except Exception as e:
+                logger.warning("check_submission failed: %s", e)
+
+        record = {
+            "expression": cand.config.regular,
+            "alpha_id": alpha.alpha_id,
+            "sharpe": alpha.sharpe,
+            "fitness": alpha.fitness,
+            "turnover": alpha.turnover,
+            "config_hash": cand.config_hash,
+        }
+
+        if review_mode or not do_submit:
+            result.review_queue.append(record)
+            return False
+
+        if not alpha.alpha_id:
+            return False
+
+        try:
+            ok = self.brain.submit_alpha(alpha.alpha_id)
+            if ok:
+                record["submitted"] = True
+                result.alphas.append(record)
+            return ok
+        except Exception as e:
+            result.errors.append(f"submit failed: {e}")
+            return False
+
+    # ------------------------------------------------------ other job types
+    def _run_simulate_batch(
+        self,
+        job_id: str,
+        job_type: str,
+        payload: dict[str, Any],
+        *,
+        progress: ProgressFn | None = None,
+    ) -> PipelineResult:
+        result = PipelineResult(job_id=job_id, job_type=job_type)
+        self._ensure_brain(payload)
+        expressions = payload.get("expressions") or payload.get("alphas") or []
+        settings = payload.get("settings") or {}
+        if not isinstance(settings, dict):
+            settings = {}
+        candidates: list[Candidate] = []
+        for expr in expressions:
+            if isinstance(expr, dict):
+                code = expr.get("regular") or expr.get("expression") or expr.get("code") or ""
+                decay = int(expr.get("decay", settings.get("decay", 0)))
+                neut = expr.get("neutralization", settings.get("neutralization", "SUBINDUSTRY"))
+            else:
+                code = str(expr)
+                decay = int(settings.get("decay", payload.get("decay", 0)))
+                neut = settings.get("neutralization", payload.get("neutralization", "SUBINDUSTRY"))
+            c = self.generator._make_candidate(
+                code,
+                settings.get("region", payload.get("region", "USA")),
+                settings.get("universe", payload.get("universe", "TOP3000")),
+                int(settings.get("delay", payload.get("delay", 1))),
+                source="batch",
+                decay=decay,
+                neutralization=neut,
+            )
+            if c and self.generator._accept(c):
+                candidates.append(c)
+
+        result.candidates_generated = len(candidates)
+        multi = max(2, min(10, int(payload.get("multi_sim_size") or self.config.multi_sim_size)))
+
+        def report(stage: str, **extra: Any) -> None:
+            if progress:
+                progress({"stage": stage, "job_id": job_id, **extra})
+
+        pairs = self._simulate_batches(candidates, multi, result, report)
+        for cand, alpha in pairs:
+            self._emit_alpha(cand, alpha, result)
+            if alpha.all_pass:
+                result.passed += 1
+            else:
+                self._mark_loser(cand, alpha, result)
+        return result
+
+    def _run_simulate_alpha(
+        self,
+        job_id: str,
+        job_type: str,
+        payload: dict[str, Any],
+        *,
+        progress: ProgressFn | None = None,
+    ) -> PipelineResult:
+        """Web SIMULATE_ALPHA job: single expression + settings."""
+        expression = payload.get("expression") or ""
+        settings = payload.get("settings") if isinstance(payload.get("settings"), dict) else {}
+        return self._run_simulate_batch(
+            job_id,
+            job_type,
+            {
+                **payload,
+                "expressions": [expression] if expression else [],
+                "settings": settings,
+            },
+            progress=progress,
+        )
+
+    def _run_brain_auth(
+        self,
+        job_id: str,
+        job_type: str,
+        payload: dict[str, Any],
+        *,
+        progress: ProgressFn | None = None,
+    ) -> PipelineResult:
+        result = PipelineResult(job_id=job_id, job_type=job_type)
+        brain_account_id = payload.get("brainAccountId")
+        if progress:
+            progress({"stage": "auth", "job_id": job_id, "reason": payload.get("reason")})
+        try:
+            self._ensure_brain(payload)
+            if self.update_brain_status and brain_account_id:
+                self.update_brain_status(
+                    {
+                        "brainAccountId": brain_account_id,
+                        "personaStatus": "COMPLETED",
+                        "lastAuthError": None,
+                        "ok": True,
+                    }
+                )
+        except RuntimeError as e:
+            msg = str(e)
+            result.errors.append(msg)
+            persona_pending = "persona" in msg.lower()
+            if self.update_brain_status and brain_account_id:
+                self.update_brain_status(
+                    {
+                        "brainAccountId": brain_account_id,
+                        "personaStatus": "PENDING" if persona_pending else "FAILED",
+                        "lastAuthError": msg[:500],
+                        "ok": False,
+                    }
+                )
+            if not persona_pending:
+                raise
+        return result
+
+    def _run_quota_sync(
+        self,
+        job_id: str,
+        job_type: str,
+        payload: dict[str, Any],
+        *,
+        progress: ProgressFn | None = None,
+    ) -> PipelineResult:
+        result = PipelineResult(job_id=job_id, job_type=job_type)
+        self._ensure_brain(payload)
+        state = self.brain.pacer.state
+        if progress:
+            body: dict[str, Any] = {
+                "stage": "quota_sync",
+                "job_id": job_id,
+                "remaining": state.remaining,
+                "limit": state.limit,
+            }
+            if payload.get("brainAccountId"):
+                body["quota"] = {
+                    "brainAccountId": payload["brainAccountId"],
+                    "remaining": int(state.remaining or 0),
+                    "limit": int(state.limit) if state.limit is not None else None,
+                }
+            progress(body)
+        return result
+
+    def _run_refine(
+        self,
+        job_id: str,
+        job_type: str,
+        payload: dict[str, Any],
+        *,
+        progress: ProgressFn | None = None,
+    ) -> PipelineResult:
+        # Treat as pipeline with small batch focused on refine of given expressions
+        payload = {**payload, "batch_size": payload.get("batch_size", 5), "refine": True, "submit": payload.get("submit", False)}
+        # Seed generator by simulating provided expressions first
+        return self._run_pipeline(job_id, job_type, payload, progress=progress)
+
+    def _run_submit(
+        self,
+        job_id: str,
+        job_type: str,
+        payload: dict[str, Any],
+        *,
+        progress: ProgressFn | None = None,
+    ) -> PipelineResult:
+        result = PipelineResult(job_id=job_id, job_type=job_type)
+        self._ensure_brain(payload)
+        # Web: alphaId / brainAlphaId; standalone: alpha_ids list
+        alpha_ids: list[Any] = list(payload.get("alpha_ids") or payload.get("alphas") or [])
+        if payload.get("brainAlphaId"):
+            alpha_ids.append(payload["brainAlphaId"])
+        elif payload.get("alphaId") and not alpha_ids:
+            # May be BRAIN id when force-submitted from queue after sync
+            alpha_ids.append(payload["alphaId"])
+        for aid in alpha_ids:
+            alpha_id = aid if isinstance(aid, str) else aid.get("alpha_id") or aid.get("id") or aid.get("brainAlphaId")
+            if not alpha_id:
+                continue
+            corr = self.corr_gate.check_platform(self.brain, str(alpha_id))
+            if not corr.allowed:
+                result.errors.append(f"corr block {alpha_id}")
+                continue
+            checks = self.brain.get_check_submission(str(alpha_id))
+            if checks and not all(c.result.value == "PASS" for c in checks if c.result.value != "WARNING"):
+                result.errors.append(f"checks fail {alpha_id}")
+                continue
+            if self.brain.submit_alpha(str(alpha_id)):
+                result.submitted += 1
+                result.alphas.append({"alpha_id": alpha_id, "submitted": True})
+            if progress:
+                progress({"stage": "submit", "alpha_id": alpha_id, "submitted": result.submitted})
+        return result
+
+    def _run_kb_ingest(
+        self,
+        job_id: str,
+        job_type: str,
+        payload: dict[str, Any],
+        *,
+        progress: ProgressFn | None = None,
+    ) -> PipelineResult:
+        result = PipelineResult(job_id=job_id, job_type=job_type)
+        losers = payload.get("losers") or payload.get("hashes") or []
+        for item in losers:
+            if isinstance(item, str):
+                self.kb.mark_loser(config_hash=item, reason="ingest")
+            elif isinstance(item, dict):
+                self.kb.mark_loser(
+                    config_hash=item.get("config_hash") or item.get("hash"),
+                    fingerprint=item.get("fingerprint"),
+                    reason=item.get("reason", "ingest"),
+                    meta=item,
+                )
+            result.losers_marked += 1
+        if progress:
+            progress({"stage": "kb_ingest", "count": result.losers_marked})
+        return result
+
+    # --------------------------------------------------------------- helpers
+    def _ensure_brain(self, payload: dict[str, Any]) -> None:
+        email = payload.get("brain_email") or self.config.brain_email
+        password = payload.get("brain_password") or self.config.brain_password
+
+        brain_account_id = payload.get("brainAccountId")
+        if brain_account_id and self.fetch_brain_credentials and not (email and password):
+            creds = self.fetch_brain_credentials(str(brain_account_id))
+            if creds:
+                email = creds.get("email") or email
+                password = creds.get("password") or password
+                # If UI already completed persona, prefer resume path when needed
+                if creds.get("personaStatus") == "COMPLETED" and self.brain._persona_url:
+                    resumed = self.brain.resume_persona()
+                    if resumed.ok:
+                        return
+
+        if (payload.get("mock") or self.config.brain_mock or self.brain.mock) and not email:
+            email = "mock@local"
+            password = password or "mock"
+            self.brain.mock = True
+
+        if email:
+            self.brain.email = email
+        if password:
+            self.brain.password = password
+        auth = self.brain.start_session()
+        if auth.persona_required:
+            raise RuntimeError(
+                f"BRAIN persona authentication required. Open: {auth.persona_url} "
+                "then mark biometrics complete in the UI and retry."
+            )
+        if not auth.ok:
+            raise RuntimeError(f"BRAIN auth failed: {auth.message}")
+
+    def _wire_llm(self, payload: dict[str, Any]) -> None:
+        # Prefer BYOK from control plane when tenantId present
+        tenant_id = payload.get("tenantId")
+        provider = None
+        config = payload.get("config") if isinstance(payload.get("config"), dict) else {}
+        if config.get("llmProvider"):
+            provider = str(config["llmProvider"])
+        env_key = self.config.openrouter_api_key
+        env_base = self.config.openrouter_base_url
+        env_model = config.get("llmModel") or self.config.openrouter_model
+
+        if tenant_id and self.fetch_llm_keys:
+            keys = self.fetch_llm_keys(str(tenant_id), provider)
+            if keys:
+                k0 = keys[0]
+                env_key = k0.get("apiKey") or env_key
+                env_base = k0.get("baseUrl") or env_base
+
+        client = LLMClient.from_payload_or_env(
+            payload,
+            env_key=env_key,
+            env_base=env_base,
+            env_model=env_model,
+        )
+        if client:
+            def propose(p: dict[str, Any]) -> list[str]:
+                return client.propose_alphas(
+                    n=int(p.get("llm_count", 5)),
+                    region=p.get("region", "USA"),
+                    fields=p.get("fields"),
+                )
+            self.generator.llm_propose = propose
+
+    def _emit_alpha(self, cand: Candidate, alpha: AlphaResult, result: PipelineResult) -> None:
+        record = {
+            "id": f"rec_{uuid.uuid4().hex[:10]}",
+            "expression": cand.config.regular,
+            "config_hash": cand.config_hash,
+            "alpha_id": alpha.alpha_id,
+            "sharpe": alpha.sharpe,
+            "fitness": alpha.fitness,
+            "turnover": alpha.turnover,
+            "outcome": "PASS" if alpha.all_pass else ("ERROR" if alpha.error else "FAIL"),
+            "checks": [
+                {"name": c.name, "result": c.result.value, "value": c.value, "limit": c.limit}
+                for c in alpha.checks
+            ],
+        }
+        result.alphas.append(record)
+        if self.on_alpha:
+            self.on_alpha(record)
+
+        if self._progress:
+            status = "PASSED" if alpha.all_pass else ("ERROR" if alpha.error else "FAILED")
+            checks_obj = {
+                c.name: {"result": c.result.value, "value": c.value, "limit": c.limit}
+                for c in alpha.checks
+            }
+            self._progress(
+                {
+                    "stage": "alpha",
+                    "message": f"alpha {status}",
+                    "alphaUpdates": [
+                        {
+                            "expression": cand.config.regular,
+                            "brainAlphaId": alpha.alpha_id or None,
+                            "hash": cand.config_hash,
+                            "astFingerprint": cand.fingerprint,
+                            "metrics": {
+                                "sharpe": alpha.sharpe,
+                                "fitness": alpha.fitness,
+                                "turnover": alpha.turnover,
+                            },
+                            "checks": checks_obj,
+                            "status": status,
+                            "settings": cand.config.canonical_dict(),
+                        }
+                    ],
+                }
+            )
+
+    def _mark_loser(
+        self,
+        cand: Candidate,
+        alpha: AlphaResult,
+        result: PipelineResult,
+        reason: str = "fail",
+    ) -> None:
+        self.kb.mark_loser(
+            config_hash=cand.config_hash,
+            fingerprint=cand.fingerprint,
+            reason=reason,
+            meta={"sharpe": alpha.sharpe, "expression": cand.config.regular[:200]},
+        )
+        result.losers_marked += 1

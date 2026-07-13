@@ -1,0 +1,17 @@
+{
+  "name": "wadquant",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "dev": "pnpm --filter @wadquant/web dev",
+    "build": "pnpm --filter @wadquant/shared build && pnpm --filter @wadquant/web build",
+    "db:push": "pnpm --filter @wadquant/web db:push",
+    "db:studio": "pnpm --filter @wadquant/web db:studio",
+    "db:seed": "pnpm --filter @wadquant/web db:seed",
+    "lint": "pnpm --filter @wadquant/web lint"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}
