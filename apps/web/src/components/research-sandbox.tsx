@@ -5,6 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import Editor from "react-simple-code-editor";
+import Prism from "prismjs";
+import "prismjs/components/prism-python";
+import "prismjs/themes/prism-tomorrow.css"; // A dark theme
 import {
   Play,
   Save,
@@ -409,12 +413,19 @@ export function ResearchSandbox() {
             ) : (
               // Raw python editor
               <div className="relative">
-                <Textarea
-                  value={sandboxCode}
-                  onChange={(e) => setSandboxCode(e.target.value)}
-                  className="font-mono text-xs h-[300px] bg-slate-950 border-slate-800 text-slate-200 focus-visible:ring-emerald-700"
-                  placeholder="# Write your research script here..."
-                />
+                <div className="h-[300px] overflow-auto rounded-md border border-slate-800 bg-slate-950 text-slate-200">
+                  <Editor
+                    value={sandboxCode}
+                    onValueChange={(code) => setSandboxCode(code)}
+                    highlight={(code) => Prism.highlight(code, Prism.languages.python, "python")}
+                    padding={16}
+                    className="font-mono text-xs focus-visible:outline-none min-h-full"
+                    textareaClassName="focus-visible:outline-none"
+                    style={{
+                      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+                    }}
+                  />
+                </div>
                 <Button
                   size="sm"
                   variant="ghost"

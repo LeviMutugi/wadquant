@@ -24,6 +24,7 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
   const simulations = await prisma.simulation.findMany({
     where: { pipelineRunId: id },
     orderBy: { createdAt: "desc" },
+    include: { alpha: true },
     take: 100,
   });
   return Response.json({ run, simulations });

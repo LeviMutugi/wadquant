@@ -17,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { KeyRound, Sparkles, Sliders, AlertTriangle } from "lucide-react";
+import { KeyRound, Sparkles, Sliders, AlertTriangle, FileCode } from "lucide-react";
 import Link from "next/link";
 
 type Run = {
@@ -35,6 +35,17 @@ type LlmKey = {
   id: string;
   provider: string;
   label: string | null;
+};
+
+type Simulation = {
+  id: string;
+  status: string;
+  createdAt: string;
+  alpha?: {
+    expression: string;
+    metrics?: any;
+    status: string;
+  };
 };
 
 const REGIONS = ["USA", "EUR", "ASI", "GLB", "CHN", "IND", "KOR", "TWN", "JPN", "AMR"];
@@ -156,6 +167,7 @@ const PROMPT_PRESETS = [
 
 export function PipelineConsole() {
   const [runs, setRuns] = useState<Run[]>([]);
+  const [simulations, setSimulations] = useState<Simulation[]>([]);
   const [region, setRegion] = useState("USA");
   const [universe, setUniverse] = useState("TOP3000");
   const [delay, setDelay] = useState("1");
@@ -218,6 +230,16 @@ export function PipelineConsole() {
     }
   }
 
+  // Fetch detail for activeId (which includes simulations)
+  async function refreshDetail(id: string) {
+    if (!id) return;
+    const detailRes = await fetch(`/api/pipeline/${id}`);
+    if (detailRes.ok) {
+      const detailData = await detailRes.json();
+      setSimulations(detailData.simulations || []);
+    }
+  }
+
   useEffect(() => {
     loadKeys();
     refresh();
@@ -225,7 +247,11 @@ export function PipelineConsole() {
 
   useEffect(() => {
     refresh();
-    const t = setInterval(refresh, 4000);
+    if (activeId) refreshDetail(activeId);
+    const t = setInterval(() => {
+      refresh();
+      if (activeId) refreshDetail(activeId);
+    }, 4000);
     return () => clearInterval(t);
   }, [activeId]);
 
@@ -750,6 +776,36 @@ export function PipelineConsole() {
                   {active.progressMessage ? `> ${active.progressMessage}` : "> Waiting for worker..."}
                 </div>
               </div>
+
+              {simulations.length > 0 && (
+                <div className="mt-4 border border-slate-800 rounded-md overflow-hidden bg-[#0a0a0a]">
+                  <div className="bg-slate-900/50 px-3 py-2 border-b border-slate-800 text-xs font-semibold text-slate-300">
+                    Recent Simulations
+                  </div>
+                  <div className="divide-y divide-slate-800/60 max-h-[300px] overflow-y-auto">
+                    {simulations.map((sim) => (
+                      <div key={sim.id} className="p-3 text-xs flex items-start gap-3">
+                        <FileCode className="h-4 w-4 text-slate-500 shrink-0 mt-0.5" />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <span className="font-mono text-emerald-400 truncate">
+                              {sim.alpha?.expression || "Pending alpha..."}
+                            </span>
+                            <Badge variant={sim.status === "RUNNING" ? "default" : sim.status === "COMPLETED" ? "pass" : "fail"} className="shrink-0 text-[10px] h-4 px-1.5">
+                              {sim.status}
+                            </Badge>
+                          </div>
+                          {sim.alpha?.status && (
+                            <div className="text-[10px] text-slate-500 mt-1">
+                              Alpha Status: <span className="text-slate-400">{sim.alpha.status}</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center justify-between border border-slate-800 px-3 py-2 mt-4">
                 <span className="text-xs text-slate-400">Review before submit (this run)</span>
