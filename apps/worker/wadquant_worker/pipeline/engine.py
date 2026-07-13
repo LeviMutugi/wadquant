@@ -710,8 +710,20 @@ class PipelineEngine:
         config = payload.get("config") if isinstance(payload.get("config"), dict) else {}
         if config.get("llmProvider"):
             provider = str(config["llmProvider"])
+        
+        # Mapping of default base URLs per provider
+        PROVIDER_DEFAULTS = {
+            "OPENROUTER": "https://openrouter.ai/api/v1",
+            "GOOGLE_AI_STUDIO": "https://generativelanguage.googleapis.com/v1beta",
+            "NVIDIA_NIM": "https://integrate.api.nvidia.com/v1",
+            "DEEPSEEK": "https://api.deepseek.com/v1",
+            "MINIMAX": "https://api.minimax.chat/v1",
+            "OPENAI": "https://api.openai.com/v1",
+            "ANTHROPIC": "https://api.anthropic.com",
+        }
+
         env_key = self.config.openrouter_api_key
-        env_base = self.config.openrouter_base_url
+        env_base = PROVIDER_DEFAULTS.get(provider, self.config.openrouter_base_url)
         env_model = config.get("llmModel") or self.config.openrouter_model
 
         if tenant_id and self.fetch_llm_keys:
@@ -719,7 +731,7 @@ class PipelineEngine:
             if keys:
                 k0 = keys[0]
                 env_key = k0.get("apiKey") or env_key
-                env_base = k0.get("baseUrl") or env_base
+                env_base = k0.get("baseUrl") or PROVIDER_DEFAULTS.get(k0.get("provider"), env_base)
 
         client = LLMClient.from_payload_or_env(
             payload,
@@ -733,6 +745,8 @@ class PipelineEngine:
                     n=int(p.get("llm_count", 5)),
                     region=p.get("region", "USA"),
                     fields=p.get("fields"),
+                    system_prompt=config.get("systemPrompt"),
+                    user_prompt_template=config.get("userPromptTemplate"),
                 )
             self.generator.llm_propose = propose
 

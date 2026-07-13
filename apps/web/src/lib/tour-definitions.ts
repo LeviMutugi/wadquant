@@ -102,7 +102,7 @@ export const TOURS: Record<string, PageTour> = {
         target: "pipeline-settings",
         title: "Configure run settings",
         description:
-          "Set the language (FASTEXPR or SUPER), region (USA, EUR, ASI, etc.), universe, delay, decay, neutralization, and which LLM model to use for generation.",
+          "Wadquant splits configuration into two tabs: 'Instrument & Pacing' (for market parameters) and 'AI & Model Config' (to enable LLM signal generation and select active keys/models).",
       },
       {
         target: "pipeline-max-sims",

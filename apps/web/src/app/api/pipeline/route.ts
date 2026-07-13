@@ -67,12 +67,19 @@ export async function POST(req: NextRequest) {
 
   // Validate LLM Key if LLM generation is requested
   if (body.config.generationMethods?.includes("LLM")) {
+    const provider = body.config.llmProvider;
+    if (!provider) {
+      return Response.json(
+        { error: "Please select an LLM provider." },
+        { status: 400 }
+      );
+    }
     const hasLlmKey = await prisma.llmKey.findFirst({
-      where: { tenantId: tenant.id },
+      where: { tenantId: tenant.id, provider },
     });
     if (!hasLlmKey) {
       return Response.json(
-        { error: "Missing LLM API Key: Please add an OpenRouter or OpenAI key in Settings to use LLM generation." },
+        { error: `Missing ${provider} API Key. Please add a key for this provider on the LLM Keys page.` },
         { status: 400 }
       );
     }

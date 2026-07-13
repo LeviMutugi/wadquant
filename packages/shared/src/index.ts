@@ -120,6 +120,8 @@ export const PipelineConfigSchema = z.object({
   knowledgeDocIds: z.array(z.string()).optional(),
   llmProvider: LlmProviderSchema.optional(),
   llmModel: z.string().optional(),
+  systemPrompt: z.string().optional(),
+  userPromptTemplate: z.string().optional(),
 });
 export type PipelineConfig = z.infer<typeof PipelineConfigSchema>;
 

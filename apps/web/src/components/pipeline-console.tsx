@@ -17,6 +17,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { KeyRound, Sparkles, Sliders, AlertTriangle } from "lucide-react";
+import Link from "next/link";
 
 type Run = {
   id: string;
@@ -29,7 +31,72 @@ type Run = {
   createdAt: string;
 };
 
+type LlmKey = {
+  id: string;
+  provider: string;
+  label: string | null;
+};
+
 const REGIONS = ["USA", "EUR", "ASI", "GLB", "CHN", "IND", "KOR", "TWN", "JPN", "AMR"];
+
+const PROVIDER_MODELS: Record<string, { value: string; label: string }[]> = {
+  OPENROUTER: [
+    { value: "deepseek/deepseek-chat", label: "DeepSeek Chat (V3)" },
+    { value: "deepseek/deepseek-reasoner", label: "DeepSeek Reasoner (R1)" },
+    { value: "openai/gpt-4o", label: "GPT-4o" },
+    { value: "openai/gpt-4o-mini", label: "GPT-4o Mini" },
+    { value: "anthropic/claude-3.5-sonnet", label: "Claude 3.5 Sonnet" },
+    { value: "anthropic/claude-3.5-haiku", label: "Claude 3.5 Haiku" },
+    { value: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro" },
+    { value: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash" },
+  ],
+  GOOGLE_AI_STUDIO: [
+    { value: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
+    { value: "gemini-2.5-flash", label: "Gemini 2.5 Flash" },
+    { value: "gemini-1.5-pro", label: "Gemini 1.5 Pro" },
+    { value: "gemini-1.5-flash", label: "Gemini 1.5 Flash" },
+  ],
+  NVIDIA_NIM: [
+    { value: "meta/llama3-70b-instruct", label: "Llama 3 70B Instruct" },
+    { value: "nvidia/llama-3.1-nemotron-70b-instruct", label: "Llama 3.1 Nemotron 70B" },
+  ],
+  DEEPSEEK: [
+    { value: "deepseek-chat", label: "DeepSeek Chat" },
+    { value: "deepseek-reasoner", label: "DeepSeek Reasoner" },
+  ],
+  MINIMAX: [
+    { value: "abab6.5s-chat", label: "MiniMax abab6.5s" },
+  ],
+  OPENAI: [
+    { value: "gpt-4o", label: "GPT-4o" },
+    { value: "gpt-4o-mini", label: "GPT-4o Mini" },
+    { value: "o1-mini", label: "o1 Mini" },
+    { value: "o1-preview", label: "o1 Preview" },
+  ],
+  ANTHROPIC: [
+    { value: "claude-3-5-sonnet-20241022", label: "Claude 3.5 Sonnet" },
+    { value: "claude-3-5-haiku-20241022", label: "Claude 3.5 Haiku" },
+    { value: "claude-3-opus-20240229", label: "Claude 3 Opus" },
+  ],
+};
+
+const PROMPT_PRESETS = [
+  {
+    name: "Default Quant",
+    system: "You are a quantitative researcher writing WorldQuant BRAIN FASTEXPR alphas.\nReturn ONLY a JSON array of expression strings. No markdown.",
+    user: "Propose {n} diverse REGULAR FASTEXPR alpha expressions for region={region}.\nPrefer fields from: {fields}.\nUse operators like ts_delta, ts_rank, ts_zscore, group_rank, rank.\n{feedback}"
+  },
+  {
+    name: "Momentum Seeker",
+    system: "You are an expert quantitative analyst specializing in momentum trading strategies.\nGenerate high-quality mathematical signals in WorldQuant BRAIN syntax.\nReturn ONLY a JSON array of expression strings.",
+    user: "Create {n} trend-following alpha signals for region={region}.\nInput fields available: {fields}.\nUtilize trend metrics, delta changes, and rolling ranks (e.g. ts_rank(ts_delta(field, 10), 20)).\n{feedback}"
+  },
+  {
+    name: "Mean Reversion",
+    system: "You are a quant trader focusing on short-term mean reversion and statistical arbitrage.\nProduce signals exploiting asset price divergence and extremes.\nReturn ONLY a JSON array of expressions.",
+    user: "Generate {n} mean-reverting alpha formulas for region={region}.\nInput fields: {fields}.\nFocus on z-scores, industry group ranking, and relative value metrics (e.g. group_neutralize(ts_zscore(field, 20), subindustry)).\n{feedback}"
+  }
+];
 
 export function PipelineConsole() {
   const [runs, setRuns] = useState<Run[]>([]);
@@ -43,9 +110,48 @@ export function PipelineConsole() {
   const [autoSubmit, setAutoSubmit] = useState(true);
   const [reviewBeforeSubmit, setReviewBeforeSubmit] = useState(false);
   const [maxSims, setMaxSims] = useState("100");
-  const [llmModel, setLlmModel] = useState("deepseek/deepseek-chat");
   const [loading, setLoading] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
+
+  /* --- Key availability & selection states --- */
+  const [storedKeys, setStoredKeys] = useState<LlmKey[]>([]);
+  const [enableLlm, setEnableLlm] = useState(false);
+  const [selectedProvider, setSelectedProvider] = useState("");
+  const [llmModel, setLlmModel] = useState("");
+  const [customModel, setCustomModel] = useState("");
+
+  /* --- Prompt Engineering Playground states --- */
+  const [systemPrompt, setSystemPrompt] = useState(PROMPT_PRESETS[0].system);
+  const [userPromptTemplate, setUserPromptTemplate] = useState(PROMPT_PRESETS[0].user);
+  const [activePreset, setActivePreset] = useState("Default Quant");
+
+  /* --- Settings Tab Navigation --- */
+  const [activeTab, setActiveTab] = useState<"params" | "llm">("params");
+
+  async function loadKeys() {
+    try {
+      const res = await fetch("/api/llm-keys");
+      if (res.ok) {
+        const data = await res.json();
+        setStoredKeys(data.keys || []);
+        if (data.keys && data.keys.length > 0) {
+          setEnableLlm(true);
+          const firstKey = data.keys[0];
+          setSelectedProvider(firstKey.provider);
+          
+          const models = PROVIDER_MODELS[firstKey.provider] || [];
+          if (models.length > 0) {
+            setLlmModel(models[0].value);
+          } else {
+            setSelectedProvider("CUSTOM");
+            setLlmModel("custom");
+          }
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load LLM keys:", err);
+    }
+  }
 
   async function refresh() {
     const res = await fetch("/api/pipeline");
@@ -57,10 +163,38 @@ export function PipelineConsole() {
   }
 
   useEffect(() => {
+    loadKeys();
+    refresh();
+  }, []);
+
+  useEffect(() => {
     refresh();
     const t = setInterval(refresh, 4000);
     return () => clearInterval(t);
   }, [activeId]);
+
+  /* Update model options when provider changes */
+  function handleProviderChange(prov: string) {
+    setSelectedProvider(prov);
+    if (prov === "CUSTOM") {
+      setLlmModel("custom");
+      setCustomModel("");
+    } else {
+      const models = PROVIDER_MODELS[prov] || [];
+      if (models.length > 0) {
+        setLlmModel(models[0].value);
+      }
+    }
+  }
+
+  function handlePresetChange(presetName: string) {
+    setActivePreset(presetName);
+    const preset = PROMPT_PRESETS.find(p => p.name === presetName);
+    if (preset) {
+      setSystemPrompt(preset.system);
+      setUserPromptTemplate(preset.user);
+    }
+  }
 
   async function startRun() {
     setLoading(true);
@@ -69,6 +203,14 @@ export function PipelineConsole() {
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean);
+      
+      const generationMethods = ["TEMPLATE"];
+      if (enableLlm) {
+        generationMethods.push("LLM");
+      }
+
+      const finalModel = selectedProvider === "CUSTOM" ? customModel : llmModel;
+
       const res = await fetch("/api/pipeline", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -87,9 +229,12 @@ export function PipelineConsole() {
               language,
             },
             maxSimulations: Number(maxSims),
-            llmModel,
+            llmProvider: enableLlm ? selectedProvider : undefined,
+            llmModel: enableLlm ? finalModel : undefined,
+            systemPrompt: enableLlm ? systemPrompt : undefined,
+            userPromptTemplate: enableLlm ? userPromptTemplate : undefined,
             paceToLimitMinusOne: true,
-            generationMethods: ["LLM", "TEMPLATE"],
+            generationMethods,
             injectExpressions,
           },
         }),
@@ -142,138 +287,240 @@ export function PipelineConsole() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Panel title="Run settings" description="Region is never locked — pick any BRAIN region.">
-          <div className="grid gap-3 sm:grid-cols-2" data-tour="pipeline-settings">
-            <div className="space-y-1.5">
-              <Label>Language</Label>
-              <Select
-                value={language}
-                onValueChange={(v) => setLanguage(v as "FASTEXPR" | "SUPER")}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="FASTEXPR">REGULAR (FASTEXPR)</SelectItem>
-                  <SelectItem value="SUPER">SUPER</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Region</Label>
-              <Select value={region} onValueChange={setRegion}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {REGIONS.map((r) => (
-                    <SelectItem key={r} value={r}>
-                      {r}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Universe</Label>
-              <Input value={universe} onChange={(e) => setUniverse(e.target.value)} />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Delay</Label>
-              <Select value={delay} onValueChange={setDelay}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="0">0</SelectItem>
-                  <SelectItem value="1">1</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Decay</Label>
-              <Input
-                type="number"
-                min={0}
-                max={20}
-                value={decay}
-                onChange={(e) => setDecay(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Neutralization</Label>
-              <Input
-                value={neutralization}
-                onChange={(e) => setNeutralization(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5 sm:col-span-2" data-tour="pipeline-max-sims">
-              <Label className="inline-flex items-center gap-1.5">
-                Max simulations
-                <InfoTip>
-                  Maximum number of simulations this pipeline run will execute. The pipeline paces to stay under quota.
-                </InfoTip>
-              </Label>
-              <Input
-                type="number"
-                value={maxSims}
-                onChange={(e) => setMaxSims(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label className="inline-flex items-center gap-1.5">
-                LLM Model
-                <InfoTip>
-                  The AI model used to generate alpha expressions. Different models have different cost/quality tradeoffs.
-                </InfoTip>
-              </Label>
-              <Select value={llmModel} onValueChange={setLlmModel}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="deepseek/deepseek-chat">DeepSeek Chat</SelectItem>
-                  <SelectItem value="deepseek/deepseek-reasoner">DeepSeek Reasoner</SelectItem>
-                  <SelectItem value="openai/gpt-4o">GPT-4o</SelectItem>
-                  <SelectItem value="anthropic/claude-3.5-sonnet">Claude 3.5 Sonnet</SelectItem>
-                  <SelectItem value="google/gemini-2.5-flash">Gemini 2.5 Flash</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex items-center justify-between sm:col-span-2" data-tour="pipeline-auto-submit">
-              <div>
-                <div className="flex items-center gap-1.5 text-sm text-slate-200">
-                  Auto-submit
-                  <InfoTip>
-                    When ON, alphas that pass all BRAIN is.checks are automatically submitted. Disable for manual control.
-                  </InfoTip>
-                </div>
-                <div className="text-[11px] text-amber-400/90">
-                  Warning: passing alphas may be submitted automatically
-                </div>
-              </div>
-              <Switch checked={autoSubmit} onCheckedChange={setAutoSubmit} />
-            </div>
-            <div className="flex items-center justify-between sm:col-span-2" data-tour="pipeline-review">
-              <div>
-                <div className="flex items-center gap-1.5 text-sm text-slate-200">
-                  Review before submit
-                  <InfoTip>
-                    When enabled, passing alphas are held in the Submit Queue for your approval before submission.
-                  </InfoTip>
-                </div>
-                <div className="text-[11px] text-slate-500">
-                  Hold submissions in the queue for approval
-                </div>
-              </div>
-              <Switch
-                checked={reviewBeforeSubmit}
-                onCheckedChange={setReviewBeforeSubmit}
-              />
-            </div>
+        <Panel
+          title="Run Settings"
+          description="Configure strategy settings, pacing, and AI generator options."
+        >
+          {/* Internal Tab Navigation */}
+          <div className="flex border-b border-slate-800 mb-4">
+            <button
+              onClick={() => setActiveTab("params")}
+              className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border-b-2 transition-all ${
+                activeTab === "params"
+                  ? "border-emerald-500 text-emerald-400"
+                  : "border-transparent text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <Sliders className="h-3.5 w-3.5" />
+              Instrument & Pacing
+            </button>
+            <button
+              onClick={() => setActiveTab("llm")}
+              className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border-b-2 transition-all ${
+                activeTab === "llm"
+                  ? "border-emerald-500 text-emerald-400"
+                  : "border-transparent text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              AI & Model Config
+            </button>
           </div>
+
+          {/* TAB 1: Strategy Parameters */}
+          {activeTab === "params" && (
+            <div className="grid gap-3 sm:grid-cols-2" data-tour="pipeline-settings">
+              <div className="space-y-1.5">
+                <Label>Language</Label>
+                <Select
+                  value={language}
+                  onValueChange={(v) => setLanguage(v as "FASTEXPR" | "SUPER")}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="FASTEXPR">REGULAR (FASTEXPR)</SelectItem>
+                    <SelectItem value="SUPER">SUPER</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Region</Label>
+                <Select value={region} onValueChange={setRegion}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {REGIONS.map((r) => (
+                      <SelectItem key={r} value={r}>
+                        {r}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Universe</Label>
+                <Input value={universe} onChange={(e) => setUniverse(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Delay</Label>
+                <Select value={delay} onValueChange={setDelay}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="0">0</SelectItem>
+                    <SelectItem value="1">1</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Decay</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={decay}
+                  onChange={(e) => setDecay(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Neutralization</Label>
+                <Input
+                  value={neutralization}
+                  onChange={(e) => setNeutralization(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2" data-tour="pipeline-max-sims">
+                <Label className="inline-flex items-center gap-1.5">
+                  Max simulations
+                  <InfoTip>
+                    Maximum number of simulations this pipeline run will execute. The pipeline paces to stay under quota.
+                  </InfoTip>
+                </Label>
+                <Input
+                  type="number"
+                  value={maxSims}
+                  onChange={(e) => setMaxSims(e.target.value)}
+                />
+              </div>
+              <div className="flex items-center justify-between sm:col-span-2" data-tour="pipeline-auto-submit">
+                <div>
+                  <div className="flex items-center gap-1.5 text-sm text-slate-200">
+                    Auto-submit
+                    <InfoTip>
+                      When ON, alphas that pass all BRAIN is.checks are automatically submitted. Disable for manual control.
+                    </InfoTip>
+                  </div>
+                  <div className="text-[11px] text-amber-400/90">
+                    Warning: passing alphas may be submitted automatically
+                  </div>
+                </div>
+                <Switch checked={autoSubmit} onCheckedChange={setAutoSubmit} />
+              </div>
+              <div className="flex items-center justify-between sm:col-span-2" data-tour="pipeline-review">
+                <div>
+                  <div className="flex items-center gap-1.5 text-sm text-slate-200">
+                    Review before submit
+                    <InfoTip>
+                      When enabled, passing alphas are held in the Submit Queue for your approval before submission.
+                    </InfoTip>
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Hold submissions in the queue for approval
+                  </div>
+                </div>
+                <Switch
+                  checked={reviewBeforeSubmit}
+                  onCheckedChange={setReviewBeforeSubmit}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: AI & LLM Model Config */}
+          {activeTab === "llm" && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-200">Enable LLM Signal Generator</h3>
+                  <p className="text-xs text-slate-400">Use generative AI alongside deterministic grids</p>
+                </div>
+                <Switch
+                  checked={enableLlm}
+                  disabled={storedKeys.length === 0}
+                  onCheckedChange={setEnableLlm}
+                />
+              </div>
+
+              {storedKeys.length === 0 ? (
+                <div className="flex flex-col items-center justify-center p-4 border border-dashed border-amber-800 bg-amber-950/20 text-center rounded">
+                  <AlertTriangle className="h-5 w-5 text-amber-400 mb-1" />
+                  <p className="text-xs text-slate-200 font-semibold">No LLM API keys linked</p>
+                  <p className="text-[10px] text-slate-400 mt-0.5 max-w-[280px]">
+                    To run AI alpha generations, you must configure a key.
+                  </p>
+                  <Button asChild size="sm" variant="warning" className="mt-3">
+                    <Link href="/dashboard/llm" className="inline-flex items-center gap-1">
+                      <KeyRound className="h-3 w-3" />
+                      Configure LLM Key
+                    </Link>
+                  </Button>
+                </div>
+              ) : (
+                enableLlm && (
+                  <div className="space-y-4 pt-2 border-t border-slate-800 animate-in fade-in-0 duration-200">
+                    {/* Provider Select */}
+                    <div className="space-y-1.5">
+                      <Label className="inline-flex items-center gap-1.5">
+                        Active Provider
+                        <InfoTip>
+                          Only providers with saved API keys are shown here. Change keys on the LLM Keys page.
+                        </InfoTip>
+                      </Label>
+                      <Select value={selectedProvider} onValueChange={handleProviderChange}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {storedKeys.map((k) => (
+                            <SelectItem key={k.id} value={k.provider}>
+                              {k.provider} ({k.label || "default"})
+                            </SelectItem>
+                          ))}
+                          <SelectItem value="CUSTOM">CUSTOM URL Endpoint</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Model Select */}
+                    {selectedProvider !== "CUSTOM" ? (
+                      <div className="space-y-1.5">
+                        <Label>LLM Model</Label>
+                        <Select value={llmModel} onValueChange={setLlmModel}>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {(PROVIDER_MODELS[selectedProvider] || []).map((m) => (
+                              <SelectItem key={m.value} value={m.value}>
+                                {m.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="custom-model-input">Custom Model Name</Label>
+                        <Input
+                          id="custom-model-input"
+                          value={customModel}
+                          onChange={(e) => setCustomModel(e.target.value)}
+                          placeholder="e.g. mistralai/mixtral-8x7b-instruct"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )
+              )}
+            </div>
+          )}
         </Panel>
 
+        {/* Right side: Inject custom expressions */}
         <Panel title="Inject expressions" description="One FASTEXPR per line (optional)">
           <div data-tour="pipeline-inject">
             <div className="flex items-center gap-1.5 mb-2">
@@ -283,7 +530,7 @@ export function PipelineConsole() {
               </InfoTip>
             </div>
             <Textarea
-              rows={10}
+              rows={5}
               value={inject}
               onChange={(e) => setInject(e.target.value)}
               placeholder={"rank(ts_delta(close, 5))\ngroup_rank(volume, industry)"}
@@ -297,6 +544,95 @@ export function PipelineConsole() {
         </Panel>
       </div>
 
+      {/* PROMPT PLAYGROUND (Collapsible UI) */}
+      {enableLlm && (
+        <Panel
+          title="Prompt Engineering Playground"
+          description="Customize the LLM prompts and presets working alongside the signal generation engine."
+        >
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+              <div className="space-y-1">
+                <span className="text-xs font-semibold text-slate-300">Preset Templates</span>
+                <p className="text-[10px] text-slate-400">Quickly apply curated system and user prompt presets</p>
+              </div>
+              <Select value={activePreset} onValueChange={handlePresetChange}>
+                <SelectTrigger className="w-[180px] h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PROMPT_PRESETS.map((p) => (
+                    <SelectItem key={p.name} value={p.name}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              {/* System Prompt */}
+              <div className="space-y-2">
+                <Label className="flex items-center gap-1.5 text-xs text-slate-300">
+                  System Prompt (Instructions)
+                  <InfoTip>
+                    Establishes role-play persona and response output guidelines (e.g. returning raw JSON code arrays).
+                  </InfoTip>
+                </Label>
+                <Textarea
+                  value={systemPrompt}
+                  onChange={(e) => {
+                    setSystemPrompt(e.target.value);
+                    setActivePreset("Custom");
+                  }}
+                  rows={6}
+                  className="font-mono text-xs leading-relaxed bg-[#0a0f1d] border-slate-800"
+                />
+              </div>
+
+              {/* User Prompt Template */}
+              <div className="space-y-2">
+                <Label className="flex items-center gap-1.5 text-xs text-slate-300">
+                  User Prompt Template
+                  <InfoTip>
+                    Instruction containing strategy rules. Supports placeholders: {'{n}'}, {'{region}'}, {'{fields}'}, {'{feedback}'}.
+                  </InfoTip>
+                </Label>
+                <Textarea
+                  value={userPromptTemplate}
+                  onChange={(e) => {
+                    setUserPromptTemplate(e.target.value);
+                    setActivePreset("Custom");
+                  }}
+                  rows={6}
+                  className="font-mono text-xs leading-relaxed bg-[#0a0f1d] border-slate-800"
+                />
+              </div>
+            </div>
+
+            {/* Template guides */}
+            <div className="flex flex-wrap items-center gap-1.5 rounded bg-slate-900/60 border border-slate-800 p-2.5">
+              <span className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider pr-1">Variables:</span>
+              {[
+                { name: "{n}", tip: "Number of alpha signals requested" },
+                { name: "{region}", tip: "Geographic market region (e.g. USA)" },
+                { name: "{fields}", tip: "Available dataset field tokens" },
+                { name: "{feedback}", tip: "Simulation failure reports for refinement loops" },
+              ].map((v) => (
+                <span
+                  key={v.name}
+                  className="cursor-help inline-flex items-center gap-1 rounded bg-[#0f172a] px-2 py-1 text-[11px] font-mono text-emerald-400 border border-slate-700/50 hover:bg-[#131d35]"
+                  title={v.tip}
+                >
+                  {v.name}
+                </span>
+              ))}
+            </div>
+          </div>
+        </Panel>
+      )}
+
+      {/* Active Run Monitor */}
       <Panel
         title="Active run"
         action={

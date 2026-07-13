@@ -56,19 +56,30 @@ class LLMClient:
         region: str = "USA",
         fields: list[str] | None = None,
         feedback: str | None = None,
+        system_prompt: str | None = None,
+        user_prompt_template: str | None = None,
     ) -> list[str]:
         fields = fields or ["close", "volume", "vwap", "returns"]
-        system = (
+        
+        system = system_prompt or (
             "You are a quantitative researcher writing WorldQuant BRAIN FASTEXPR alphas. "
             "Return ONLY a JSON array of expression strings. No markdown."
         )
-        user = (
-            f"Propose {n} diverse REGULAR FASTEXPR alpha expressions for region={region}. "
-            f"Prefer fields from: {', '.join(fields[:20])}. "
-            "Use operators like ts_delta, ts_rank, ts_zscore, group_rank, rank. "
-        )
-        if feedback:
-            user += f" Feedback from prior fails: {feedback[:500]}"
+        
+        if user_prompt_template:
+            user = user_prompt_template
+            user = user.replace("{n}", str(n))
+            user = user.replace("{region}", str(region))
+            user = user.replace("{fields}", ", ".join(fields[:20]))
+            user = user.replace("{feedback}", feedback or "")
+        else:
+            user = (
+                f"Propose {n} diverse REGULAR FASTEXPR alpha expressions for region={region}. "
+                f"Prefer fields from: {', '.join(fields[:20])}. "
+                "Use operators like ts_delta, ts_rank, ts_zscore, group_rank, rank. "
+            )
+            if feedback:
+                user += f" Feedback from prior fails: {feedback[:500]}"
 
         try:
             content = self._chat(system, user)
@@ -78,8 +89,33 @@ class LLMClient:
 
         return _parse_expr_list(content)
 
-
     def _chat(self, system: str, user: str) -> str:
+        # Check if the endpoint is Anthropic's direct API
+        is_anthropic = "api.anthropic.com" in self.base_url or "anthropic" in self.model.lower() and "openrouter" not in self.base_url
+
+        if is_anthropic:
+            url = f"{self.base_url}/v1/messages"
+            headers = {
+                "x-api-key": self.api_key,
+                "anthropic-version": "2023-06-01",
+                "content-type": "application/json",
+            }
+            body = {
+                "model": self.model,
+                "system": system,
+                "messages": [
+                    {"role": "user", "content": user}
+                ],
+                "max_tokens": 4096,
+                "temperature": 0.7,
+            }
+            with httpx.Client(timeout=self.timeout) as client:
+                r = client.post(url, headers=headers, json=body)
+                r.raise_for_status()
+                data = r.json()
+            return data["content"][0]["text"]
+
+        # Default OpenAI-compatible endpoint (OpenRouter, Google AI Studio, DeepSeek, OpenAI etc.)
         url = f"{self.base_url}/chat/completions"
         headers = {
             "Authorization": f"Bearer {self.api_key}",
