@@ -68,4 +68,4 @@ ENV PORT 3000
 
 # server.js is created by next build from the standalone output
 # We use a shell command to push the db schema before starting the server
-CMD ["sh", "-c", "cd apps/web && npx prisma db push --accept-data-loss && cd ../.. && node apps/web/server.js"]
+CMD npx prisma db push --schema=apps/web/prisma/schema.prisma --accept-data-loss && node apps/web/server.js
