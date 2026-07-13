@@ -43,7 +43,7 @@ type Simulation = {
   createdAt: string;
   alpha?: {
     expression: string;
-    metrics?: any;
+    metrics?: Record<string, unknown>;
     status: string;
   };
 };
