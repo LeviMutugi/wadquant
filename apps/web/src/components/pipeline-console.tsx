@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import { InfoTip } from "@/components/ui/info-tip";
 import {
   Select,
   SelectContent,
@@ -132,14 +133,17 @@ export function PipelineConsole() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-sm border border-amber-800/40 bg-amber-950/20 px-4 py-3 text-xs text-amber-200">
+      <div
+        className="rounded-sm border border-amber-800/40 bg-amber-950/20 px-4 py-3 text-xs text-amber-200"
+        data-tour="pipeline-warning"
+      >
         Auto-submit is <strong>ON</strong> by default. Simulations are paced to{" "}
         <strong>limit−1</strong>. Enable review-before-submit to gate submissions.
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Run settings" description="Region is never locked — pick any BRAIN region.">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2" data-tour="pipeline-settings">
             <div className="space-y-1.5">
               <Label>Language</Label>
               <Select
@@ -203,8 +207,13 @@ export function PipelineConsole() {
                 onChange={(e) => setNeutralization(e.target.value)}
               />
             </div>
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label>Max simulations</Label>
+            <div className="space-y-1.5 sm:col-span-2" data-tour="pipeline-max-sims">
+              <Label className="inline-flex items-center gap-1.5">
+                Max simulations
+                <InfoTip>
+                  Maximum number of simulations this pipeline run will execute. The pipeline paces to stay under quota.
+                </InfoTip>
+              </Label>
               <Input
                 type="number"
                 value={maxSims}
@@ -212,7 +221,12 @@ export function PipelineConsole() {
               />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
-              <Label>LLM Model</Label>
+              <Label className="inline-flex items-center gap-1.5">
+                LLM Model
+                <InfoTip>
+                  The AI model used to generate alpha expressions. Different models have different cost/quality tradeoffs.
+                </InfoTip>
+              </Label>
               <Select value={llmModel} onValueChange={setLlmModel}>
                 <SelectTrigger>
                   <SelectValue />
@@ -226,18 +240,28 @@ export function PipelineConsole() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex items-center justify-between sm:col-span-2">
+            <div className="flex items-center justify-between sm:col-span-2" data-tour="pipeline-auto-submit">
               <div>
-                <div className="text-sm text-slate-200">Auto-submit</div>
+                <div className="flex items-center gap-1.5 text-sm text-slate-200">
+                  Auto-submit
+                  <InfoTip>
+                    When ON, alphas that pass all BRAIN is.checks are automatically submitted. Disable for manual control.
+                  </InfoTip>
+                </div>
                 <div className="text-[11px] text-amber-400/90">
                   Warning: passing alphas may be submitted automatically
                 </div>
               </div>
               <Switch checked={autoSubmit} onCheckedChange={setAutoSubmit} />
             </div>
-            <div className="flex items-center justify-between sm:col-span-2">
+            <div className="flex items-center justify-between sm:col-span-2" data-tour="pipeline-review">
               <div>
-                <div className="text-sm text-slate-200">Review before submit</div>
+                <div className="flex items-center gap-1.5 text-sm text-slate-200">
+                  Review before submit
+                  <InfoTip>
+                    When enabled, passing alphas are held in the Submit Queue for your approval before submission.
+                  </InfoTip>
+                </div>
                 <div className="text-[11px] text-slate-500">
                   Hold submissions in the queue for approval
                 </div>
@@ -251,16 +275,24 @@ export function PipelineConsole() {
         </Panel>
 
         <Panel title="Inject expressions" description="One FASTEXPR per line (optional)">
-          <Textarea
-            rows={10}
-            value={inject}
-            onChange={(e) => setInject(e.target.value)}
-            placeholder={"rank(ts_delta(close, 5))\ngroup_rank(volume, industry)"}
-          />
-          <div className="mt-3">
-            <Button onClick={startRun} disabled={loading}>
-              {loading ? "Starting…" : "Start pipeline"}
-            </Button>
+          <div data-tour="pipeline-inject">
+            <div className="flex items-center gap-1.5 mb-2">
+              <span className="text-xs text-slate-500">Custom expressions</span>
+              <InfoTip>
+                Manually provide FASTEXPR expressions to simulate. These are added alongside LLM-generated alphas.
+              </InfoTip>
+            </div>
+            <Textarea
+              rows={10}
+              value={inject}
+              onChange={(e) => setInject(e.target.value)}
+              placeholder={"rank(ts_delta(close, 5))\ngroup_rank(volume, industry)"}
+            />
+            <div className="mt-3">
+              <Button onClick={startRun} disabled={loading}>
+                {loading ? "Starting…" : "Start pipeline"}
+              </Button>
+            </div>
           </div>
         </Panel>
       </div>
@@ -283,58 +315,60 @@ export function PipelineConsole() {
           ) : null
         }
       >
-        {!active ? (
-          <p className="text-sm text-slate-500">No runs yet.</p>
-        ) : (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <Badge
-                variant={
-                  active.status === "RUNNING"
-                    ? "pass"
-                    : active.status === "FAILED" || active.status === "KILLED"
-                      ? "fail"
-                      : "muted"
-                }
-              >
-                {active.status}
-              </Badge>
-              <span className="font-mono text-xs text-slate-400">{active.id}</span>
-              <span className="text-xs text-slate-500">
-                {active.progressPercent ?? 0}%
-              </span>
-            </div>
-            <div className="h-2 w-full overflow-hidden bg-slate-800">
-              <div
-                className="h-full bg-emerald-500 transition-all"
-                style={{ width: `${active.progressPercent ?? 0}%` }}
-              />
-            </div>
-
-            <div className="mt-4 rounded-md border border-slate-800 bg-[#0c0c0c] p-4 shadow-inner">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-semibold tracking-wider text-slate-500 uppercase">Live Output</span>
-                {active.status === "RUNNING" && (
-                  <span className="relative flex h-2 w-2">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
-                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
-                  </span>
-                )}
+        <div data-tour="pipeline-active">
+          {!active ? (
+            <p className="text-sm text-slate-500">No runs yet.</p>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <Badge
+                  variant={
+                    active.status === "RUNNING"
+                      ? "pass"
+                      : active.status === "FAILED" || active.status === "KILLED"
+                        ? "fail"
+                        : "muted"
+                  }
+                >
+                  {active.status}
+                </Badge>
+                <span className="font-mono text-xs text-slate-400">{active.id}</span>
+                <span className="text-xs text-slate-500">
+                  {active.progressPercent ?? 0}%
+                </span>
               </div>
-              <div className="font-mono text-sm leading-relaxed text-emerald-400 whitespace-pre-wrap">
-                {active.progressMessage ? `> ${active.progressMessage}` : "> Waiting for worker..."}
+              <div className="h-2 w-full overflow-hidden bg-slate-800">
+                <div
+                  className="h-full bg-emerald-500 transition-all"
+                  style={{ width: `${active.progressPercent ?? 0}%` }}
+                />
+              </div>
+
+              <div className="mt-4 rounded-md border border-slate-800 bg-[#0c0c0c] p-4 shadow-inner">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-semibold tracking-wider text-slate-500 uppercase">Live Output</span>
+                  {active.status === "RUNNING" && (
+                    <span className="relative flex h-2 w-2">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
+                      <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
+                    </span>
+                  )}
+                </div>
+                <div className="font-mono text-sm leading-relaxed text-emerald-400 whitespace-pre-wrap">
+                  {active.progressMessage ? `> ${active.progressMessage}` : "> Waiting for worker..."}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between border border-slate-800 px-3 py-2 mt-4">
+                <span className="text-xs text-slate-400">Review before submit (this run)</span>
+                <Switch
+                  checked={active.reviewBeforeSubmit}
+                  onCheckedChange={(v) => toggleReview(active.id, v)}
+                />
               </div>
             </div>
-
-            <div className="flex items-center justify-between border border-slate-800 px-3 py-2 mt-4">
-              <span className="text-xs text-slate-400">Review before submit (this run)</span>
-              <Switch
-                checked={active.reviewBeforeSubmit}
-                onCheckedChange={(v) => toggleReview(active.id, v)}
-              />
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </Panel>
 
       <Panel title="Run history">

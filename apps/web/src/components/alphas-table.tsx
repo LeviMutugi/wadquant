@@ -73,14 +73,14 @@ export function AlphasTable() {
 
   return (
     <Panel title="Alphas" description="Checks and metrics are stored from BRAIN only.">
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" data-tour="alphas-table">
         <table className="w-full min-w-[720px] text-left text-sm">
           <thead>
             <tr className="border-b border-slate-800 text-[10px] uppercase tracking-wider text-slate-500">
               <th className="py-2 pr-3 font-medium">Status</th>
               <th className="py-2 pr-3 font-medium">Expression</th>
-              <th className="py-2 pr-3 font-medium">is.checks</th>
-              <th className="py-2 pr-3 font-medium">Metrics</th>
+              <th className="py-2 pr-3 font-medium" data-tour="alphas-checks">is.checks</th>
+              <th className="py-2 pr-3 font-medium" data-tour="alphas-metrics">Metrics</th>
               <th className="py-2 font-medium">ID</th>
             </tr>
           </thead>

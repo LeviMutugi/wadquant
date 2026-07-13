@@ -59,7 +59,10 @@ export function FieldsKbPanel() {
         title="Field explorer"
         description="Placeholder — dataset / field catalog from BRAIN will appear here."
       >
-        <div className="flex h-40 items-center justify-center border border-dashed border-slate-700">
+        <div
+          className="flex h-40 items-center justify-center border border-dashed border-slate-700"
+          data-tour="fields-explorer"
+        >
           <span className="font-mono text-xs text-slate-600">
             FIELD_EXPLORER_PLACEHOLDER
           </span>
@@ -67,44 +70,46 @@ export function FieldsKbPanel() {
       </Panel>
 
       <Panel title="Knowledge base upload" description="Accepts .txt, .md, .pdf">
-        <form onSubmit={onUpload} className="flex flex-wrap items-end gap-3">
-          <Input
-            type="file"
-            accept=".txt,.md,.markdown,.pdf"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="max-w-sm"
-          />
-          <Button type="submit" disabled={!file || loading}>
-            {loading ? "Uploading…" : "Upload"}
-          </Button>
-        </form>
+        <div data-tour="fields-upload">
+          <form onSubmit={onUpload} className="flex flex-wrap items-end gap-3">
+            <Input
+              type="file"
+              accept=".txt,.md,.markdown,.pdf"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              className="max-w-sm"
+            />
+            <Button type="submit" disabled={!file || loading}>
+              {loading ? "Uploading…" : "Upload"}
+            </Button>
+          </form>
 
-        <ul className="mt-4 divide-y divide-slate-800">
-          {docs.map((d) => (
-            <li
-              key={d.id}
-              className="flex items-center justify-between py-2 text-sm"
-            >
-              <div>
-                <div className="text-slate-200">{d.filename}</div>
-                <div className="font-mono text-[10px] text-slate-600">
-                  {d.contentHash?.slice(0, 16)}…
+          <ul className="mt-4 divide-y divide-slate-800">
+            {docs.map((d) => (
+              <li
+                key={d.id}
+                className="flex items-center justify-between py-2 text-sm"
+              >
+                <div>
+                  <div className="text-slate-200">{d.filename}</div>
+                  <div className="font-mono text-[10px] text-slate-600">
+                    {d.contentHash?.slice(0, 16)}…
+                  </div>
                 </div>
-              </div>
-              <div className="flex gap-2">
-                <Badge variant="muted">{d.kind}</Badge>
-                <Badge
-                  variant={d.status === "READY" ? "pass" : "warn"}
-                >
-                  {d.status}
-                </Badge>
-              </div>
-            </li>
-          ))}
-          {!docs.length && (
-            <li className="py-3 text-sm text-slate-500">No documents yet.</li>
-          )}
-        </ul>
+                <div className="flex gap-2">
+                  <Badge variant="muted">{d.kind}</Badge>
+                  <Badge
+                    variant={d.status === "READY" ? "pass" : "warn"}
+                  >
+                    {d.status}
+                  </Badge>
+                </div>
+              </li>
+            ))}
+            {!docs.length && (
+              <li className="py-3 text-sm text-slate-500">No documents yet.</li>
+            )}
+          </ul>
+        </div>
       </Panel>
     </div>
   );

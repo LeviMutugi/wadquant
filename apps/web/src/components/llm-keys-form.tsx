@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { InfoTip } from "@/components/ui/info-tip";
 import {
   Select,
   SelectContent,
@@ -95,7 +96,10 @@ export function LlmKeysForm() {
 
   return (
     <div className="space-y-6">
-      <div className="border border-slate-800 bg-slate-900/50 px-4 py-3 text-xs text-slate-400">
+      <div
+        className="border border-slate-800 bg-slate-900/50 px-4 py-3 text-xs text-slate-400"
+        data-tour="llm-byok"
+      >
         <strong className="text-slate-200">BYOK info:</strong> OpenRouter ·
         Google AI Studio (Gemini) · NVIDIA NIM free · DeepSeek · MiniMax.
         Keys never leave your tenant; the worker decrypts them only via{" "}
@@ -104,8 +108,13 @@ export function LlmKeysForm() {
 
       <Panel title="Add / update key">
         <form onSubmit={onSave} className="grid max-w-lg gap-3">
-          <div className="space-y-1.5">
-            <Label>Provider</Label>
+          <div className="space-y-1.5" data-tour="llm-provider">
+            <Label className="inline-flex items-center gap-1.5">
+              Provider
+              <InfoTip>
+                Choose your LLM provider. Keys are encrypted at rest and only decrypted by the worker at runtime.
+              </InfoTip>
+            </Label>
             <Select value={provider} onValueChange={setProvider}>
               <SelectTrigger>
                 <SelectValue />
@@ -168,29 +177,31 @@ export function LlmKeysForm() {
       </Panel>
 
       <Panel title="Stored keys">
-        <ul className="divide-y divide-slate-800">
-          {keys.map((k) => (
-            <li
-              key={k.id}
-              className="flex items-center justify-between py-2 text-sm"
-            >
-              <div className="flex items-center gap-2">
-                <Badge>{k.provider}</Badge>
-                <span className="text-slate-300">{k.label}</span>
-              </div>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => onDelete(k.id)}
+        <div data-tour="llm-stored">
+          <ul className="divide-y divide-slate-800">
+            {keys.map((k) => (
+              <li
+                key={k.id}
+                className="flex items-center justify-between py-2 text-sm"
               >
-                Delete
-              </Button>
-            </li>
-          ))}
-          {!keys.length && (
-            <li className="py-2 text-sm text-slate-500">No keys yet.</li>
-          )}
-        </ul>
+                <div className="flex items-center gap-2">
+                  <Badge>{k.provider}</Badge>
+                  <span className="text-slate-300">{k.label}</span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => onDelete(k.id)}
+                >
+                  Delete
+                </Button>
+              </li>
+            ))}
+            {!keys.length && (
+              <li className="py-2 text-sm text-slate-500">No keys yet.</li>
+            )}
+          </ul>
+        </div>
       </Panel>
     </div>
   );

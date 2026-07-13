@@ -6,6 +6,7 @@ import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { InfoTip } from "@/components/ui/info-tip";
 
 type Item = {
   id: string;
@@ -84,7 +85,7 @@ export function SubmitQueuePanel() {
   return (
     <div className="space-y-6">
       <Panel title="Review toggle">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between" data-tour="submit-review-toggle">
           <div>
             <div className="text-sm text-slate-200">Review before submit</div>
             <div className="text-[11px] text-slate-500">
@@ -99,7 +100,7 @@ export function SubmitQueuePanel() {
       </Panel>
 
       <Panel title="Queue">
-        <ul className="divide-y divide-slate-800">
+        <ul className="divide-y divide-slate-800" data-tour="submit-queue">
           {items.map((item) => (
             <li
               key={item.id}
@@ -129,7 +130,12 @@ export function SubmitQueuePanel() {
                       variant="warning"
                       onClick={() => act(item.id, "force")}
                     >
-                      Force submit
+                      <span className="inline-flex items-center gap-1">
+                        Force submit
+                        <InfoTip side="left">
+                          Bypasses the review gate and submits immediately, even if review-before-submit is enabled.
+                        </InfoTip>
+                      </span>
                     </Button>
                     <Button
                       size="sm"

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Panel } from "@/components/ui/panel";
+import { InfoTip } from "@/components/ui/info-tip";
 
 type Snapshot = {
   remaining: number;
@@ -38,7 +39,10 @@ export function QuotaGauge() {
   return (
     <div className="space-y-6">
       <Panel title="Simulation quota" description={note || "Simulations paced to limit-1"}>
-        <div className="flex flex-col items-center gap-6 py-6 sm:flex-row sm:items-end sm:justify-center sm:gap-12">
+        <div
+          className="flex flex-col items-center gap-6 py-6 sm:flex-row sm:items-end sm:justify-center sm:gap-12"
+          data-tour="quota-gauge"
+        >
           <div className="relative h-40 w-40">
             <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
               <circle
@@ -69,10 +73,13 @@ export function QuotaGauge() {
               </div>
             </div>
           </div>
-          <div className="space-y-2 text-sm text-slate-400">
-            <div>
+          <div className="space-y-2 text-sm text-slate-400" data-tour="quota-details">
+            <div className="flex items-center gap-1.5">
               Limit:{" "}
               <span className="font-mono text-slate-200">{limit}</span>
+              <InfoTip>
+                Your daily BRAIN simulation limit. Resets at midnight UTC. The pipeline always reserves 1 simulation.
+              </InfoTip>
             </div>
             <div>
               Account:{" "}

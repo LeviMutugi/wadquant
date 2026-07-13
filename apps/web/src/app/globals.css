@@ -35,3 +35,50 @@ body {
 .font-mono {
   font-family: var(--font-plex-mono), var(--font-geist-mono), ui-monospace, monospace;
 }
+
+/* ─── Walkthrough Tour ─── */
+.tour-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  background: rgba(2, 6, 23, 0.75);
+  backdrop-filter: blur(2px);
+  animation: tour-fade-in 0.2s ease-out;
+}
+
+.tour-spotlight {
+  z-index: 9999;
+  box-shadow:
+    0 0 0 9999px rgba(2, 6, 23, 0.75),
+    0 0 24px 4px rgba(52, 211, 153, 0.15);
+  pointer-events: none;
+  animation: tour-fade-in 0.25s ease-out;
+}
+
+.tour-card {
+  z-index: 10000;
+  border: 1px solid rgba(51, 65, 85, 0.8);
+  border-radius: 8px;
+  background: linear-gradient(to bottom, #0f172a, #0c1322);
+  padding: 16px;
+  box-shadow:
+    0 20px 60px rgba(0, 0, 0, 0.5),
+    0 0 1px rgba(52, 211, 153, 0.3);
+  animation: tour-slide-up 0.25s ease-out;
+}
+
+@keyframes tour-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tour-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

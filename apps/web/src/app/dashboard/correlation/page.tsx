@@ -13,7 +13,7 @@ export default function CorrelationPage() {
         title="Portfolio correlation"
         description="Worker will populate pnlVector on alphas; this panel will render Pearson ρ heatmaps."
       >
-        <div className="flex h-64 items-center justify-center border border-dashed border-slate-700 bg-slate-950/40">
+        <div className="flex h-64 items-center justify-center border border-dashed border-slate-700 bg-slate-950/40" data-tour="correlation-panel">
           <div className="text-center">
             <div className="font-mono text-sm text-slate-500">
               CORRELATION_MATRIX_PLACEHOLDER

@@ -3,14 +3,17 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { useWalkthrough } from "@/components/walkthrough-provider";
 import {
   Activity,
   BookOpen,
   Boxes,
   GitBranch,
+  HelpCircle,
   KeyRound,
   LayoutDashboard,
   ListOrdered,
+  RefreshCcw,
   Settings,
   Shield,
   Sparkles,
@@ -28,11 +31,14 @@ const NAV = [
   { href: "/dashboard/submit", label: "Submit Queue", icon: ListOrdered },
   { href: "/dashboard/correlation", label: "Correlation", icon: Boxes },
   { href: "/dashboard/fields", label: "Fields / KB", icon: BookOpen },
+  { href: "/dashboard/how-it-works", label: "How It Works", icon: HelpCircle },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 
 export function DashboardNav() {
   const pathname = usePathname();
+  const { startTour, resetTours } = useWalkthrough();
+
   return (
     <aside className="flex w-56 shrink-0 flex-col border-r border-slate-800 bg-slate-950/80">
       <div className="border-b border-slate-800 px-4 py-4">
@@ -69,8 +75,19 @@ export function DashboardNav() {
           );
         })}
       </nav>
-      <div className="border-t border-slate-800 p-3 text-[10px] text-slate-600">
-        <div className="flex items-center gap-1">
+      <div className="border-t border-slate-800 p-3 space-y-2">
+        <button
+          type="button"
+          onClick={() => {
+            resetTours();
+            startTour(pathname);
+          }}
+          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-[10px] text-slate-500 transition-colors hover:bg-slate-800 hover:text-emerald-400"
+        >
+          <RefreshCcw className="h-3 w-3" />
+          Replay page tour
+        </button>
+        <div className="flex items-center gap-1 text-[10px] text-slate-600">
           <Upload className="h-3 w-3" />
           Simulations paced to limit−1
         </div>

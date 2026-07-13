@@ -19,7 +19,7 @@ export default async function SettingsPage() {
       </div>
 
       <Panel title="Tenant">
-        <dl className="grid gap-3 text-sm sm:grid-cols-2">
+        <dl className="grid gap-3 text-sm sm:grid-cols-2" data-tour="settings-tenant">
           <div>
             <dt className="text-[10px] uppercase tracking-wider text-slate-500">
               Name
@@ -52,7 +52,7 @@ export default async function SettingsPage() {
       </Panel>
 
       <Panel title="Defaults">
-        <ul className="space-y-2 text-sm text-slate-400">
+        <ul className="space-y-2 text-sm text-slate-400" data-tour="settings-defaults">
           <li>
             Auto-submit: <span className="text-amber-300">ON</span> by default
           </li>

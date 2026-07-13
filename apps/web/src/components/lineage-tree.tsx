@@ -57,15 +57,17 @@ export function LineageTree() {
       title="Lineage forest"
       description={`${count} alphas · parent → mutation children`}
     >
-      {trees.length === 0 ? (
-        <p className="text-sm text-slate-500">No lineage data yet.</p>
-      ) : (
-        <div className="space-y-4">
-          {trees.map((t) => (
-            <TreeNode key={t.id} node={t} />
-          ))}
-        </div>
-      )}
+      <div data-tour="lineage-forest">
+        {trees.length === 0 ? (
+          <p className="text-sm text-slate-500">No lineage data yet.</p>
+        ) : (
+          <div className="space-y-4">
+            {trees.map((t) => (
+              <TreeNode key={t.id} node={t} />
+            ))}
+          </div>
+        )}
+      </div>
     </Panel>
   );
 }
