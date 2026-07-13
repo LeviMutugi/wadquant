@@ -35,36 +35,48 @@ body {
 .font-mono {
   font-family: var(--font-plex-mono), var(--font-geist-mono), ui-monospace, monospace;
 }
-
 /* ─── Walkthrough Tour ─── */
-.tour-backdrop {
+
+/* Full-screen semi-transparent overlay — sits BELOW elevated targets */
+.tour-overlay {
   position: fixed;
   inset: 0;
-  z-index: 9998;
-  background: rgba(2, 6, 23, 0.75);
-  backdrop-filter: blur(2px);
-  animation: tour-fade-in 0.2s ease-out;
-}
-
-.tour-spotlight {
-  z-index: 9999;
-  box-shadow:
-    0 0 0 9999px rgba(2, 6, 23, 0.75),
-    0 0 24px 4px rgba(52, 211, 153, 0.15);
-  pointer-events: none;
+  z-index: 9990;
+  background: rgba(2, 6, 23, 0.7);
+  backdrop-filter: blur(3px);
   animation: tour-fade-in 0.25s ease-out;
 }
 
+/* Spotlight ring — rendered around the elevated target to draw attention */
+.tour-spotlight {
+  z-index: 9998;
+  pointer-events: none;
+  border: 2px solid rgba(52, 211, 153, 0.5);
+  box-shadow:
+    0 0 0 4px rgba(52, 211, 153, 0.08),
+    0 0 20px 4px rgba(52, 211, 153, 0.12),
+    inset 0 0 12px rgba(52, 211, 153, 0.06);
+  animation: tour-spotlight-pulse 2s ease-in-out infinite, tour-fade-in 0.3s ease-out;
+}
+
+/* Elevated target — applied via JS to the [data-tour] element */
+.tour-target-elevated {
+  border-radius: 6px;
+  background-color: inherit;
+}
+
+/* Step card */
 .tour-card {
   z-index: 10000;
-  border: 1px solid rgba(51, 65, 85, 0.8);
-  border-radius: 8px;
-  background: linear-gradient(to bottom, #0f172a, #0c1322);
-  padding: 16px;
+  border: 1px solid rgba(52, 211, 153, 0.15);
+  border-radius: 10px;
+  background: linear-gradient(165deg, #0f172a 0%, #0a1020 100%);
+  padding: 16px 18px;
   box-shadow:
-    0 20px 60px rgba(0, 0, 0, 0.5),
-    0 0 1px rgba(52, 211, 153, 0.3);
-  animation: tour-slide-up 0.25s ease-out;
+    0 24px 48px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(52, 211, 153, 0.08),
+    0 0 40px rgba(52, 211, 153, 0.04);
+  animation: tour-card-in 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes tour-fade-in {
@@ -72,13 +84,31 @@ body {
   to { opacity: 1; }
 }
 
-@keyframes tour-slide-up {
+@keyframes tour-card-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px) scale(0.97);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
+
+@keyframes tour-spotlight-pulse {
+  0%, 100% {
+    border-color: rgba(52, 211, 153, 0.5);
+    box-shadow:
+      0 0 0 4px rgba(52, 211, 153, 0.08),
+      0 0 20px 4px rgba(52, 211, 153, 0.12),
+      inset 0 0 12px rgba(52, 211, 153, 0.06);
+  }
+  50% {
+    border-color: rgba(52, 211, 153, 0.3);
+    box-shadow:
+      0 0 0 6px rgba(52, 211, 153, 0.05),
+      0 0 30px 6px rgba(52, 211, 153, 0.08),
+      inset 0 0 16px rgba(52, 211, 153, 0.04);
+  }
+}
+
