@@ -57,12 +57,13 @@ const PROVIDER_MODELS: Record<string, { value: string; label: string }[]> = {
     { value: "gemini-1.5-flash", label: "Gemini 1.5 Flash" },
   ],
   NVIDIA_NIM: [
-    { value: "meta/llama3-70b-instruct", label: "Llama 3 70B Instruct" },
+    { value: "nvidia/nemotron-3-ultra-550b-a55b", label: "Nemotron 3 Ultra 550B" },
     { value: "nvidia/llama-3.1-nemotron-70b-instruct", label: "Llama 3.1 Nemotron 70B" },
+    { value: "meta/llama3-70b-instruct", label: "Llama 3 70B Instruct" },
   ],
   DEEPSEEK: [
-    { value: "deepseek-chat", label: "DeepSeek Chat" },
-    { value: "deepseek-reasoner", label: "DeepSeek Reasoner" },
+    { value: "deepseek-chat", label: "DeepSeek V3 (Chat)" },
+    { value: "deepseek-reasoner", label: "DeepSeek R1 (Reasoner)" },
   ],
   MINIMAX: [
     { value: "abab6.5s-chat", label: "MiniMax abab6.5s" },
@@ -70,10 +71,14 @@ const PROVIDER_MODELS: Record<string, { value: string; label: string }[]> = {
   OPENAI: [
     { value: "gpt-4o", label: "GPT-4o" },
     { value: "gpt-4o-mini", label: "GPT-4o Mini" },
+    { value: "o1", label: "o1" },
     { value: "o1-mini", label: "o1 Mini" },
     { value: "o1-preview", label: "o1 Preview" },
+    { value: "o3-mini", label: "o3 Mini" },
   ],
   ANTHROPIC: [
+    { value: "claude-3-7-sonnet-20250219", label: "Claude 3.7 Sonnet" },
+    { value: "claude-3-7-haiku-20250219", label: "Claude 3.7 Haiku" },
     { value: "claude-3-5-sonnet-20241022", label: "Claude 3.5 Sonnet" },
     { value: "claude-3-5-haiku-20241022", label: "Claude 3.5 Haiku" },
     { value: "claude-3-opus-20240229", label: "Claude 3 Opus" },

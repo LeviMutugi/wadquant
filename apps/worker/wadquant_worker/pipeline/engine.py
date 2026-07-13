@@ -714,7 +714,7 @@ class PipelineEngine:
         # Mapping of default base URLs per provider
         PROVIDER_DEFAULTS = {
             "OPENROUTER": "https://openrouter.ai/api/v1",
-            "GOOGLE_AI_STUDIO": "https://generativelanguage.googleapis.com/v1beta",
+            "GOOGLE_AI_STUDIO": "https://generativelanguage.googleapis.com/v1beta/openai",
             "NVIDIA_NIM": "https://integrate.api.nvidia.com/v1",
             "DEEPSEEK": "https://api.deepseek.com/v1",
             "MINIMAX": "https://api.minimax.chat/v1",

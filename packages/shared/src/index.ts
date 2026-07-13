@@ -320,10 +320,12 @@ export const LLM_PROVIDER_INFO: Record<
   OPENAI: {
     label: "OpenAI",
     notes: "Optional direct OpenAI key.",
+    docsUrl: "https://platform.openai.com/api-keys",
   },
   ANTHROPIC: {
     label: "Anthropic",
     notes: "Optional direct Anthropic key.",
+    docsUrl: "https://console.anthropic.com/settings/keys",
   },
   CUSTOM: {
     label: "Custom",

@@ -102,18 +102,41 @@ class LLMClient:
             }
             body = {
                 "model": self.model,
-                "system": system,
                 "messages": [
                     {"role": "user", "content": user}
                 ],
                 "max_tokens": 4096,
-                "temperature": 0.7,
             }
+            if system:
+                body["system"] = system
+
+            # Claude 3.7 Sonnet reasoning mode
+            if "claude-3-7" in self.model.lower() or "claude-3.7" in self.model.lower():
+                body["thinking"] = {
+                    "type": "enabled",
+                    "budget_tokens": 1024
+                }
+                body["max_tokens"] = 4096  # Must be greater than budget_tokens
+
+            # Anthropic does not allow temperature != 1 when thinking is enabled
+            if "thinking" not in body:
+                body["temperature"] = 0.7
+
             with httpx.Client(timeout=self.timeout) as client:
                 r = client.post(url, headers=headers, json=body)
                 r.raise_for_status()
                 data = r.json()
-            return data["content"][0]["text"]
+            
+            # Extract Claude content blocks (accounting for thinking/reasoning blocks)
+            text_content = ""
+            for block in data.get("content", []):
+                if block.get("type") == "text":
+                    text_content += block.get("text", "")
+            if not text_content and data.get("content"):
+                first_block = data["content"][0]
+                if isinstance(first_block, dict):
+                    text_content = first_block.get("text") or first_block.get("thinking") or ""
+            return text_content
 
         # Default OpenAI-compatible endpoint (OpenRouter, Google AI Studio, DeepSeek, OpenAI etc.)
         url = f"{self.base_url}/chat/completions"
@@ -121,14 +144,42 @@ class LLMClient:
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
         }
+
+        model_lower = self.model.lower()
+        is_openai_reasoning = ("api.openai.com" in self.base_url or "openai" in self.model.lower()) and ("o1" in model_lower or "o3" in model_lower) and "openrouter" not in self.base_url
+        is_deepseek_reasoning = ("deepseek" in self.base_url or "deepseek" in model_lower) and ("reasoner" in model_lower or "r1" in model_lower) and "openrouter" not in self.base_url
+        is_nvidia_reasoning = ("nvidia" in self.base_url or "nvidia" in model_lower) and ("nemotron" in model_lower or "reasoner" in model_lower or "r1" in model_lower)
+
+        # Build messages list
+        messages = []
+        if system:
+            role = "developer" if is_openai_reasoning else "system"
+            messages.append({"role": role, "content": system})
+        messages.append({"role": "user", "content": user})
+
         body = {
             "model": self.model,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            "temperature": 0.7,
+            "messages": messages,
         }
+
+        # Apply parameters based on provider/model configurations
+        if is_openai_reasoning:
+            # OpenAI o1/o3 do not support temperature, and prefer max_completion_tokens
+            body["max_completion_tokens"] = 16384
+        elif is_deepseek_reasoning:
+            # DeepSeek reasoner does not support temperature
+            body["max_tokens"] = 8192
+        elif is_nvidia_reasoning:
+            body["temperature"] = 1.0
+            body["top_p"] = 0.95
+            body["max_tokens"] = 16384
+            body["reasoning_budget"] = 16384
+            body["chat_template_kwargs"] = {"enable_thinking": True}
+        else:
+            # Default OpenAI-compatible models
+            body["temperature"] = 0.7
+            body["max_tokens"] = 4096
+
         with httpx.Client(timeout=self.timeout) as client:
             r = client.post(url, headers=headers, json=body)
             r.raise_for_status()
