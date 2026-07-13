@@ -17,6 +17,7 @@ import {
   Settings,
   Shield,
   Sparkles,
+  Terminal,
   Upload,
 } from "lucide-react";
 
@@ -25,6 +26,7 @@ const NAV = [
   { href: "/dashboard/brain", label: "BRAIN Connect", icon: Shield },
   { href: "/dashboard/llm", label: "LLM Keys", icon: KeyRound },
   { href: "/dashboard/pipeline", label: "Pipeline", icon: Activity },
+  { href: "/dashboard/research", label: "Research / Notebooks", icon: Terminal },
   { href: "/dashboard/quota", label: "Quota", icon: Boxes },
   { href: "/dashboard/alphas", label: "Alphas", icon: Sparkles },
   { href: "/dashboard/lineage", label: "Lineage", icon: GitBranch },
