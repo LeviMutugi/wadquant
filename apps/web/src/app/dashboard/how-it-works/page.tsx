@@ -210,17 +210,15 @@ export default function HowItWorksPage() {
               "Enter your BRAIN password — it will be encrypted immediately",
               "Optionally add a label (e.g., 'primary') to identify the account",
               "Click 'Save encrypted credentials'",
-              "If prompted, complete persona/biometric verification on the BRAIN platform",
-              "Return to Wadquant and click 'I've completed biometrics'",
             ]}
           />
-          <div className="mt-2 rounded border border-slate-700 bg-slate-800/40 px-3 py-2 text-xs">
-            <strong className="text-slate-200">💡 About persona verification:</strong>{" "}
-            WorldQuant occasionally requires a biometric/persona check when your account
-            is accessed from a new location. You only need to do this once per session.
-            Sign in to{" "}
-            <ExtLink href="https://platform.worldquantbrain.com">BRAIN</ExtLink>{" "}
-            directly, complete the check, then confirm in Wadquant.
+          <div className="mt-2 rounded border border-amber-800/40 bg-amber-950/20 px-3 py-2 text-xs text-amber-200">
+            <strong>⚠️ Persona / Biometric Check:</strong> Wadquant cannot prompt you for biometrics directly. If the worker encounters a biometric block, your pipelines will fail. To fix this:
+            <ul className="list-decimal pl-4 mt-1 space-y-0.5">
+              <li>Open a new browser tab and sign into <ExtLink href="https://platform.worldquantbrain.com">WorldQuant BRAIN</ExtLink> normally.</li>
+              <li>Complete the biometric camera check if WorldQuant prompts you.</li>
+              <li>Return to Wadquant and click <strong>&quot;I&apos;ve completed biometrics&quot;</strong> so the worker can retry.</li>
+            </ul>
           </div>
         </Step>
 
@@ -397,6 +395,26 @@ export default function HowItWorksPage() {
               "Monitor document processing status (UPLOADED → EXTRACTING → READY)",
             ]}
           />
+        </Step>
+
+        <Step number={11} title="Self-Hosting Troubleshooting (Railway / Vercel)">
+          <p>
+            If you deployed Wadquant yourself and are running into pipeline issues, check these common configuration mistakes:
+          </p>
+          <div className="space-y-3 mt-2 text-xs text-slate-300">
+            <div className="rounded border border-slate-700 bg-slate-800/30 p-3">
+              <strong className="text-emerald-400">1. Pipeline is stuck on &quot;Waiting for worker...&quot;</strong>
+              <p className="mt-1">
+                Your worker cannot connect to the web application. Verify that your worker service has <code>WADQUANT_API_URL</code> set to your web app&apos;s public URL (e.g., <code>https://your-app.up.railway.app</code>) and that <code>WORKER_TOKEN</code> exactly matches the one on your web service.
+              </p>
+            </div>
+            <div className="rounded border border-slate-700 bg-slate-800/30 p-3">
+              <strong className="text-emerald-400">2. Pipeline connects to worker but fails immediately</strong>
+              <p className="mt-1">
+                Your web service is missing the <code>CREDENTIALS_ENCRYPTION_KEY</code> environment variable. Without it, the web server cannot decrypt your WorldQuant BRAIN password, so the worker crashes when it tries to authenticate. Add this key to your web service and redeploy.
+              </p>
+            </div>
+          </div>
         </Step>
       </div>
 
