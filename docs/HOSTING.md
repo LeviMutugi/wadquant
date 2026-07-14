@@ -321,11 +321,12 @@ LOG_LEVEL=INFO
 | Issue | Fix |
 | --- | --- |
 | OAuth error after deploy | `AUTH_URL` + Google redirect must match final Vercel URL |
-| Worker 401 | `WORKER_TOKEN` differs between Vercel and worker |
-| Jobs pile up | Worker crashed/slept — check host; upgrade off free spin-down |
+| Worker 401 (Jobs stuck) | `WORKER_TOKEN` differs between Vercel and worker. They must match exactly. |
+| Job picked up but fails immediately | Missing `CREDENTIALS_ENCRYPTION_KEY` on Vercel/Web service. Without this, the worker cannot decrypt the BRAIN password. |
+| Jobs pile up / never start | Worker crashed/slept — check host; upgrade off free spin-down, or check if `WADQUANT_API_URL` is correct. |
 | Decrypt errors | `CREDENTIALS_ENCRYPTION_KEY` changed after users saved secrets — re-link BRAIN/LLM |
 | Friend cannot sign in | Add email to `ALLOWED_EMAILS` + Google test users |
-| Persona works locally only | Prod worker must reach BRAIN; user must complete inquiry in **their** browser |
+| Persona / Biometric blocked | Go to `https://brain.worldquant.com`, log in and complete the biometric check. Then return to Wadquant Settings and click "I've completed biometrics". |
 | Cold starts kill overnight | Move worker off free web dynos to always-on |
 
 ---
