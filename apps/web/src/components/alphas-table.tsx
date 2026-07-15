@@ -16,39 +16,76 @@ type Alpha = {
   createdAt: string;
 };
 
-/** Render is.checks PASS/FAIL from stored BRAIN data only — never invent. */
 function ChecksCell({ checks }: { checks: Record<string, unknown> | null }) {
   if (!checks || Object.keys(checks).length === 0) {
     return <span className="text-slate-600">—</span>;
   }
 
-  // BRAIN often nests under result / checks; pass through honestly
   const entries = Object.entries(checks);
   return (
-    <div className="flex flex-wrap gap-1">
-      {entries.slice(0, 8).map(([k, v]) => {
-        const pass =
-          v === true ||
-          v === "PASS" ||
-          v === "pass" ||
-          (typeof v === "object" &&
-            v !== null &&
-            ("result" in v
-              ? (v as { result: string }).result === "PASS"
-              : false));
-        const fail =
-          v === false ||
-          v === "FAIL" ||
-          v === "fail" ||
-          (typeof v === "object" &&
-            v !== null &&
-            ("result" in v
-              ? (v as { result: string }).result === "FAIL"
-              : false));
+    <div className="flex flex-wrap gap-1 max-w-md">
+      {entries.map(([k, v]) => {
+        let pass = false;
+        let fail = false;
+        let info = "";
+        let tooltip = "";
+
+        if (v === true || v === "PASS" || v === "pass") {
+          pass = true;
+        } else if (v === false || v === "FAIL" || v === "fail") {
+          fail = true;
+        } else if (typeof v === "object" && v !== null) {
+          const obj = v as Record<string, unknown>;
+          const result = String(obj.result ?? "").toUpperCase();
+          if (result === "PASS" || result === "WARNING") pass = true;
+          if (result === "FAIL" || result === "ERROR") fail = true;
+
+          const val = obj.value;
+          const limit = obj.limit;
+
+          if (val !== undefined && val !== null) {
+            if (typeof val === "number") {
+              info = ` (${val.toFixed(2)}${limit !== undefined && limit !== null ? `/${Number(limit).toFixed(2)}` : ""})`;
+            } else if (Array.isArray(val)) {
+              info = ` (${val.length})`;
+              tooltip = `Values: ${val.join(", ")}`;
+            } else if (typeof val === "object") {
+              info = ` (...)`;
+              tooltip = JSON.stringify(val);
+            } else {
+              info = ` (${String(val)})`;
+            }
+          }
+        }
+
         return (
-          <Badge key={k} variant={pass ? "pass" : fail ? "fail" : "muted"}>
-            {k}:{pass ? "PASS" : fail ? "FAIL" : String(v).slice(0, 12)}
+          <Badge
+            key={k}
+            variant={pass ? "pass" : fail ? "fail" : "muted"}
+            className="text-[9px] font-mono cursor-help"
+            title={tooltip || `${k}: ${JSON.stringify(v)}`}
+          >
+            {k.replace(/_/g, " ")}: {pass ? "PASS" : fail ? "FAIL" : "UNKNOWN"}{info}
           </Badge>
+        );
+      })}
+    </div>
+  );
+}
+
+function MetricsCell({ metrics }: { metrics: Record<string, unknown> | null }) {
+  if (!metrics || Object.keys(metrics).length === 0) {
+    return <span className="text-slate-600">—</span>;
+  }
+  return (
+    <div className="flex flex-wrap gap-1 max-w-sm">
+      {Object.entries(metrics).map(([k, v]) => {
+        const val = typeof v === "number" ? v.toFixed(3) : String(v);
+        return (
+          <span key={k} className="inline-flex items-center gap-1 text-[10px] font-mono bg-slate-900 border border-slate-800/80 px-1.5 py-0.5 rounded text-slate-300">
+            <span className="text-slate-500 uppercase text-[8px] tracking-wider">{k}</span>
+            <span className="font-semibold">{val}</span>
+          </span>
         );
       })}
     </div>
@@ -102,13 +139,8 @@ export function AlphasTable() {
                 <td className="py-2 pr-3">
                   <ChecksCell checks={a.checks} />
                 </td>
-                <td className="py-2 pr-3 font-mono text-[11px] text-slate-400">
-                  {a.metrics
-                    ? Object.entries(a.metrics)
-                        .slice(0, 4)
-                        .map(([k, v]) => `${k}=${v}`)
-                        .join(" · ") || "—"
-                    : "—"}
+                <td className="py-2 pr-3">
+                  <MetricsCell metrics={a.metrics} />
                 </td>
                 <td className="py-2 font-mono text-[10px] text-slate-600">
                   {a.brainAlphaId ?? a.id.slice(0, 8)}

@@ -820,6 +820,22 @@ class PipelineEngine:
             self.generator.llm_propose = propose
 
     def _emit_alpha(self, cand: Candidate, alpha: AlphaResult, result: PipelineResult) -> None:
+        # Build raw checks list
+        checks_list = []
+        for c in alpha.checks:
+            val = c.value
+            if val is None and c.raw and isinstance(c.raw, dict):
+                val = c.raw.get("value")
+            lim = c.limit
+            if lim is None and c.raw and isinstance(c.raw, dict):
+                lim = c.raw.get("limit")
+            checks_list.append({
+                "name": c.name,
+                "result": c.result.value,
+                "value": val,
+                "limit": lim,
+            })
+
         record = {
             "id": f"rec_{uuid.uuid4().hex[:10]}",
             "expression": cand.config.regular,
@@ -829,10 +845,7 @@ class PipelineEngine:
             "fitness": alpha.fitness,
             "turnover": alpha.turnover,
             "outcome": "PASS" if alpha.all_pass else ("ERROR" if alpha.error else "FAIL"),
-            "checks": [
-                {"name": c.name, "result": c.result.value, "value": c.value, "limit": c.limit}
-                for c in alpha.checks
-            ],
+            "checks": checks_list,
         }
         result.alphas.append(record)
         if self.on_alpha:
@@ -840,10 +853,43 @@ class PipelineEngine:
 
         if self._progress:
             status = "PASSED" if alpha.all_pass else ("ERROR" if alpha.error else "FAILED")
-            checks_obj = {
-                c.name: {"result": c.result.value, "value": c.value, "limit": c.limit}
-                for c in alpha.checks
-            }
+            
+            # Map checks objects including complex types
+            checks_obj = {}
+            for c in alpha.checks:
+                val = c.value
+                if val is None and c.raw and isinstance(c.raw, dict):
+                    val = c.raw.get("value")
+                lim = c.limit
+                if lim is None and c.raw and isinstance(c.raw, dict):
+                    lim = c.raw.get("limit")
+                checks_obj[c.name] = {
+                    "result": c.result.value,
+                    "value": val,
+                    "limit": lim,
+                }
+
+            # Map all metrics fields
+            metrics_dict = {}
+            if alpha.sharpe is not None: metrics_dict["sharpe"] = alpha.sharpe
+            if alpha.fitness is not None: metrics_dict["fitness"] = alpha.fitness
+            if alpha.turnover is not None: metrics_dict["turnover"] = alpha.turnover
+            if alpha.returns is not None: metrics_dict["returns"] = alpha.returns
+            if alpha.drawdown is not None: metrics_dict["drawdown"] = alpha.drawdown
+            if alpha.margin is not None: metrics_dict["margin"] = alpha.margin
+
+            if alpha.raw and isinstance(alpha.raw, dict):
+                is_block = alpha.raw.get("is") or {}
+                for k, val in is_block.items():
+                    if k != "checks" and val is not None:
+                        if isinstance(val, (dict, list)):
+                            metrics_dict[k] = val
+                        else:
+                            try:
+                                metrics_dict[k] = float(val)
+                            except (ValueError, TypeError):
+                                metrics_dict[k] = val
+
             # Include source in settings payload
             settings_dict = cand.config.canonical_dict()
             settings_dict["source"] = cand.source
@@ -857,11 +903,7 @@ class PipelineEngine:
                             "brainAlphaId": alpha.alpha_id or None,
                             "hash": cand.config_hash,
                             "astFingerprint": cand.fingerprint,
-                            "metrics": {
-                                "sharpe": alpha.sharpe,
-                                "fitness": alpha.fitness,
-                                "turnover": alpha.turnover,
-                            },
+                            "metrics": metrics_dict,
                             "checks": checks_obj,
                             "status": status,
                             "settings": settings_dict,
