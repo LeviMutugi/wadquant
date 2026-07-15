@@ -203,7 +203,6 @@ class PipelineEngine:
             if progress:
                 progress({"stage": stage, "job_id": job_id, **extra})
 
-        report("generate", batch_size=batch_size, pipelineRunId=payload.get("pipelineRunId"))
         # Prefer injected expressions from web when present
         inject = payload.get("inject_expressions") or payload.get("injectExpressions") or []
         if inject:
@@ -227,18 +226,50 @@ class PipelineEngine:
         else:
             candidates = self.generator.generate_batch(batch_size, payload=payload)
         result.candidates_generated = len(candidates)
-        report("dedupe", count=len(candidates), pipelineRunId=payload.get("pipelineRunId"))
+
+        report(
+            "generate",
+            batch_size=batch_size,
+            pipelineRunId=payload.get("pipelineRunId"),
+            template_count=sum(1 for c in candidates if c.source == "template"),
+            llm_count=sum(1 for c in candidates if c.source == "llm"),
+            mutation_count=sum(1 for c in candidates if c.source == "mutation"),
+            random_count=sum(1 for c in candidates if c.source == "random"),
+            inject_count=sum(1 for c in candidates if c.source == "inject"),
+            llm_model=payload.get("llm_model"),
+            llm_provider=payload.get("llm_provider"),
+        )
 
         # Local correlation / near-dupe filter
         filtered: list[Candidate] = []
+        dupe_hash_count = 0
+        duplicate_fp_count = 0
+        near_dupe_count = 0
         for c in candidates:
             decision = self.corr_gate.register_local(c)
             if decision.allowed:
                 filtered.append(c)
             else:
+                if decision.reason == "duplicate_hash":
+                    dupe_hash_count += 1
+                elif decision.reason == "duplicate_fingerprint":
+                    duplicate_fp_count += 1
+                elif decision.reason == "near_dupe_structure":
+                    near_dupe_count += 1
                 logger.debug("filtered %s: %s", c.config.regular[:40], decision.reason)
 
-        report("simulate", count=len(filtered))
+        report(
+            "dedupe",
+            count=len(filtered),
+            pre_filter_count=len(candidates),
+            post_filter_count=len(filtered),
+            duplicate_hash_count=dupe_hash_count,
+            duplicate_fp_count=duplicate_fp_count,
+            near_dupe_count=near_dupe_count,
+            pipelineRunId=payload.get("pipelineRunId")
+        )
+
+        report("simulate", count=len(filtered), pipelineRunId=payload.get("pipelineRunId"))
         sim_pairs = self._simulate_batches(filtered, multi_size, result, report)
 
         passed_pairs: list[tuple[Candidate, AlphaResult]] = []
@@ -255,8 +286,8 @@ class PipelineEngine:
 
         # Dynamic refine
         if do_refine and fail_pairs and not result.quota_paused:
-            report("refine", fail_count=len(fail_pairs))
-            refined_passed = self._refine_loop(fail_pairs, multi_size, result, report)
+            report("refine", fail_count=len(fail_pairs), pipelineRunId=payload.get("pipelineRunId"))
+            refined_passed = self._refine_loop(fail_pairs, multi_size, result, report, pipeline_run_id=payload.get("pipelineRunId"))
             for cand, alpha in refined_passed:
                 passed_pairs.append((cand, alpha))
                 result.passed += 1
@@ -343,6 +374,7 @@ class PipelineEngine:
         multi_size: int,
         result: PipelineResult,
         report: Callable[..., None],
+        pipeline_run_id: str | None = None,
     ) -> list[tuple[Candidate, AlphaResult]]:
         tracks = self.refine.seed_from_results(fail_pairs)
         # Cap tracks for budget
@@ -381,7 +413,7 @@ class PipelineEngine:
                     self._mark_loser(cand, alpha, result)
 
             result.abandoned = sum(1 for t in self.refine.tracks if t.abandoned)
-            report("refine_round", round=rounds, passed=len(passed), abandoned=result.abandoned)
+            report("refine_round", round=rounds, passed=len(passed), abandoned=result.abandoned, pipelineRunId=pipeline_run_id)
 
         return passed
 
@@ -812,6 +844,9 @@ class PipelineEngine:
                 c.name: {"result": c.result.value, "value": c.value, "limit": c.limit}
                 for c in alpha.checks
             }
+            # Include source in settings payload
+            settings_dict = cand.config.canonical_dict()
+            settings_dict["source"] = cand.source
             self._progress(
                 {
                     "stage": "alpha",
@@ -829,7 +864,7 @@ class PipelineEngine:
                             },
                             "checks": checks_obj,
                             "status": status,
-                            "settings": cand.config.canonical_dict(),
+                            "settings": settings_dict,
                         }
                     ],
                 }
