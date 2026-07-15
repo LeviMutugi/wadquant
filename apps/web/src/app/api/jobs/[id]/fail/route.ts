@@ -36,9 +36,12 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   });
 
   if (!canRetry && job.pipelineRunId && job.type === "PIPELINE_RUN") {
+    const isPersonaError = body.error.includes("BRAIN persona authentication required");
     await prisma.pipelineRun.update({
       where: { id: job.pipelineRunId },
-      data: { status: "FAILED", error: body.error, finishedAt: new Date() },
+      data: isPersonaError
+        ? { status: "PAUSED", paused: true, error: body.error }
+        : { status: "FAILED", error: body.error, finishedAt: new Date() },
     });
   }
 

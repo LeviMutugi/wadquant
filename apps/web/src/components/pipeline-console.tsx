@@ -28,6 +28,7 @@ type Run = {
   autoSubmit: boolean;
   reviewBeforeSubmit: boolean;
   paused: boolean;
+  error: string | null;
   createdAt: string;
 };
 
@@ -772,9 +773,50 @@ export function PipelineConsole() {
                     </span>
                   )}
                 </div>
-                <div className="font-mono text-sm leading-relaxed text-emerald-400 whitespace-pre-wrap">
-                  {active.progressMessage ? `> ${active.progressMessage}` : "> Waiting for worker..."}
-                </div>
+                {active.status === "PAUSED" && active.error?.includes("BRAIN persona authentication required") ? (
+                  <div className="rounded-md border border-amber-500/50 bg-amber-500/10 p-4 mb-3 animate-in fade-in zoom-in duration-300">
+                    <div className="flex items-start gap-3">
+                      <AlertTriangle className="h-5 w-5 text-amber-500 mt-0.5" />
+                      <div className="flex-1">
+                        <h4 className="text-sm font-semibold text-amber-500">Biometric Authentication Required</h4>
+                        <p className="mt-1 text-xs text-amber-200/80 leading-relaxed">
+                          WorldQuant BRAIN requires a face scan to verify your active session. 
+                          Please click the button below to complete the scan, then resume the pipeline.
+                        </p>
+                        <div className="mt-4 flex flex-wrap gap-3">
+                          <Button 
+                            size="sm" 
+                            variant="warning" 
+                            onClick={() => {
+                              const urlMatch = active.error?.match(/Open:\s*(https:\/\/[^\s]+)/);
+                              if (urlMatch && urlMatch[1]) {
+                                window.open(urlMatch[1], "_blank", "noopener,noreferrer");
+                              } else {
+                                toast.error("Could not find the biometric URL in the error message");
+                              }
+                            }}
+                          >
+                            Open Biometric Scan
+                          </Button>
+                          <Button 
+                            size="sm" 
+                            variant="outline" 
+                            onClick={() => control(active.id, "resume")}
+                          >
+                            Resume Pipeline
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="font-mono text-sm leading-relaxed text-emerald-400 whitespace-pre-wrap">
+                    {active.progressMessage ? `> ${active.progressMessage}` : "> Waiting for worker..."}
+                    {active.status === "FAILED" && active.error && (
+                      <span className="block mt-2 text-red-400">Error: {active.error}</span>
+                    )}
+                  </div>
+                )}
               </div>
 
               {simulations.length > 0 && (
