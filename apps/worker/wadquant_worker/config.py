@@ -50,7 +50,7 @@ class WorkerConfig:
             load_dotenv()
 
         return cls(
-            api_url=os.getenv("WADQUANT_API_URL", "http://localhost:3000").rstrip("/"),
+            api_url=os.getenv("WADQUANT_API_URL", "https://wadquant-production.up.railway.app").rstrip("/"),
             worker_token=os.getenv("WORKER_TOKEN", ""),
             standalone=_bool(os.getenv("WORKER_STANDALONE"), False),
             db_path=os.getenv("WORKER_DB_PATH", "./data/worker.db"),
