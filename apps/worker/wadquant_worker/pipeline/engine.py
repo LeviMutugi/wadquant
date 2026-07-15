@@ -696,11 +696,29 @@ class PipelineEngine:
             self.brain.password = password
         auth = self.brain.start_session()
         if auth.persona_required:
+            if self.update_brain_status and brain_account_id:
+                self.update_brain_status(
+                    {
+                        "brainAccountId": brain_account_id,
+                        "personaStatus": "PENDING",
+                        "lastAuthError": "Biometric persona required",
+                        "ok": False,
+                    }
+                )
             raise RuntimeError(
                 f"BRAIN persona authentication required. Open: {auth.persona_url} "
                 "then mark biometrics complete in the UI and retry."
             )
         if not auth.ok:
+            if self.update_brain_status and brain_account_id:
+                self.update_brain_status(
+                    {
+                        "brainAccountId": brain_account_id,
+                        "personaStatus": "FAILED",
+                        "lastAuthError": auth.message,
+                        "ok": False,
+                    }
+                )
             raise RuntimeError(f"BRAIN auth failed: {auth.message}")
 
     def _wire_llm(self, payload: dict[str, Any]) -> None:
