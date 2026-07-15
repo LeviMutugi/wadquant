@@ -133,7 +133,7 @@ class BrainClient:
             return AuthResult(ok=False, message="no persona URL to resume")
 
         # Poll until persona completes (201) or give up after attempts
-        for attempt in range(30):
+        for attempt in range(150):
             r = self.session.post(url, timeout=60)
             self.pacer.update(r.headers)
             if r.status_code == 201:
@@ -141,7 +141,7 @@ class BrainClient:
                 self._auth = result
                 self._persona_url = None
                 return result
-            if attempt < 29:
+            if attempt < 149:
                 time.sleep(2.0)
         return AuthResult(ok=False, persona_required=True, persona_url=url, message="persona not complete")
 

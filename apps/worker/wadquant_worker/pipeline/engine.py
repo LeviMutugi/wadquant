@@ -705,10 +705,29 @@ class PipelineEngine:
                         "ok": False,
                     }
                 )
-            raise RuntimeError(
-                f"BRAIN persona authentication required. Open: {auth.persona_url} "
-                "then mark biometrics complete in the UI and retry."
-            )
+            if self._progress:
+                self._progress({
+                    "stage": "auth",
+                    "progressMessage": f"BRAIN persona authentication required. Open: {auth.persona_url}\nWaiting 5 minutes for you to complete the scan..."
+                })
+            
+            auth = self.brain.resume_persona(auth.persona_url)
+            
+            if auth.ok:
+                if self.update_brain_status and brain_account_id:
+                    self.update_brain_status(
+                        {
+                            "brainAccountId": brain_account_id,
+                            "personaStatus": "COMPLETED",
+                            "lastAuthError": None,
+                            "ok": True,
+                        }
+                    )
+            else:
+                raise RuntimeError(
+                    f"BRAIN persona authentication required. Open: {auth.persona_url} "
+                    "then mark biometrics complete in the UI and retry."
+                )
         if not auth.ok:
             if self.update_brain_status and brain_account_id:
                 self.update_brain_status(

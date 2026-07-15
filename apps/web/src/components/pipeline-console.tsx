@@ -773,7 +773,8 @@ export function PipelineConsole() {
                     </span>
                   )}
                 </div>
-                {active.status === "PAUSED" && active.error?.includes("BRAIN persona authentication required") ? (
+                {(active.status === "PAUSED" && active.error?.includes("BRAIN persona authentication required")) ||
+                 (active.status === "RUNNING" && active.progressMessage?.includes("BRAIN persona authentication required")) ? (
                   <div className="rounded-md border border-amber-500/50 bg-amber-500/10 p-4 mb-3 animate-in fade-in zoom-in duration-300">
                     <div className="flex items-start gap-3">
                       <AlertTriangle className="h-5 w-5 text-amber-500 mt-0.5" />
@@ -781,14 +782,16 @@ export function PipelineConsole() {
                         <h4 className="text-sm font-semibold text-amber-500">Biometric Authentication Required</h4>
                         <p className="mt-1 text-xs text-amber-200/80 leading-relaxed">
                           WorldQuant BRAIN requires a face scan to verify your active session. 
-                          Please click the button below to complete the scan, then resume the pipeline.
+                          {active.status === "RUNNING"
+                            ? " Please complete the scan using the button below. The pipeline will automatically resume."
+                            : " Please click the button below to complete the scan, then resume the pipeline."}
                         </p>
                         <div className="mt-4 flex flex-wrap gap-3">
                           <Button 
                             size="sm" 
                             variant="warning" 
                             onClick={() => {
-                              const urlMatch = active.error?.match(/Open:\s*(https:\/\/[^\s]+)/);
+                              const urlMatch = (active.error || active.progressMessage)?.match(/Open:\s*(https:\/\/[^\s]+)/);
                               if (urlMatch && urlMatch[1]) {
                                 window.open(urlMatch[1], "_blank", "noopener,noreferrer");
                               } else {
@@ -802,8 +805,14 @@ export function PipelineConsole() {
                             size="sm" 
                             variant="outline" 
                             onClick={() => control(active.id, "resume")}
+                            disabled={active.status === "RUNNING"}
                           >
-                            Resume Pipeline
+                            {active.status === "RUNNING" ? (
+                              <span className="flex items-center gap-2">
+                                <span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-400 border-t-transparent" />
+                                Waiting for scan...
+                              </span>
+                            ) : "Resume Pipeline"}
                           </Button>
                         </div>
                       </div>
