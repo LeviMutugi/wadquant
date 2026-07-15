@@ -43,6 +43,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
   if (body.alphaUpdates?.length) {
     for (const u of body.alphaUpdates) {
+      let finalAlphaId = u.alphaId;
       if (u.alphaId) {
         const data: Prisma.AlphaUpdateInput = {};
         if (u.brainAlphaId !== undefined) data.brainAlphaId = u.brainAlphaId;
@@ -62,7 +63,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
         if (u.pnlVector !== undefined) data.pnlVector = u.pnlVector;
         await prisma.alpha.update({ where: { id: u.alphaId }, data });
       } else if (u.expression) {
-        await prisma.alpha.create({
+        const createdAlpha = await prisma.alpha.create({
           data: {
             tenantId: job.tenantId,
             expression: u.expression,
@@ -77,6 +78,36 @@ export async function POST(req: NextRequest, ctx: Ctx) {
             pnlVector: u.pnlVector,
           },
         });
+        finalAlphaId = createdAlpha.id;
+      }
+
+      // Link to PipelineRun via Simulation record
+      if (finalAlphaId && job.pipelineRunId) {
+        const simStatus =
+          u.status === "PASSED" || u.status === "SUBMITTED"
+            ? "COMPLETE"
+            : u.status === "FAILED" || u.status === "ERROR"
+            ? "FAIL"
+            : "PENDING";
+        
+        const existingSim = await prisma.simulation.findFirst({
+          where: { pipelineRunId: job.pipelineRunId, alphaId: finalAlphaId },
+        });
+
+        if (!existingSim) {
+          await prisma.simulation.create({
+            data: {
+              pipelineRunId: job.pipelineRunId,
+              alphaId: finalAlphaId,
+              status: simStatus,
+            },
+          });
+        } else if (existingSim.status !== simStatus) {
+          await prisma.simulation.update({
+            where: { id: existingSim.id },
+            data: { status: simStatus },
+          });
+        }
       }
     }
   }

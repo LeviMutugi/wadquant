@@ -56,10 +56,52 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
   ]);
 
   // Extract alpha records from simulations
-  const alphas = simulations
+  let alphas = simulations
     .filter((s) => s.alpha)
     .map((s) => s.alpha!)
     .filter((a, i, arr) => arr.findIndex((x) => x.id === a.id) === i); // dedupe
+
+  // Fallback healing: If simulations are empty, fetch alphas created for this tenant since run started
+  if (alphas.length === 0) {
+    const foundAlphas = await prisma.alpha.findMany({
+      where: {
+        tenantId: tenant.id,
+        createdAt: { gte: run.createdAt },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    if (foundAlphas.length > 0) {
+      await Promise.all(
+        foundAlphas.map(async (a) => {
+          const existingSim = await prisma.simulation.findFirst({
+            where: { pipelineRunId: id, alphaId: a.id },
+          });
+          if (!existingSim) {
+            await prisma.simulation.create({
+              data: {
+                pipelineRunId: id,
+                alphaId: a.id,
+                status: a.status === "PASSED" || a.status === "SUBMITTED" ? "COMPLETE" : (a.status === "FAILED" || a.status === "ERROR" ? "FAIL" : "PENDING"),
+              },
+            }).catch(() => {});
+          }
+        })
+      );
+
+      // Reload simulations with alphas
+      const reSimulations = await prisma.simulation.findMany({
+        where: { pipelineRunId: id },
+        orderBy: { createdAt: "desc" },
+        include: { alpha: true },
+        take: 500,
+      });
+      alphas = reSimulations
+        .filter((s) => s.alpha)
+        .map((s) => s.alpha!)
+        .filter((a, i, arr) => arr.findIndex((x) => x.id === a.id) === i);
+    }
+  }
 
   // Extract job progress meta for stage inference
   const jobMetas: Record<string, unknown>[] = [];
