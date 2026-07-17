@@ -96,13 +96,14 @@ Shared types live in `packages/shared` (Zod). Worker mirrors these shapes in Pyt
 - `SUBMIT_ALPHA` — submit gate + BRAIN `POST /alphas/{id}/submit`
 - `BRAIN_AUTH` / `BRAIN_PERSONA_POLL` — session + biometric handoff
 - `QUOTA_SYNC` — snapshot `X-Ratelimit-*`
-- `KB_EXTRACT` — ingest uploaded txt/md/pdf
 
 **Job types — worker standalone CLI** (`python -m wadquant_worker enqueue …`):
 
 - `pipeline_run`, `simulate_batch`, `refine`, `submit`, `kb_ingest`
 
-These lowercase CLI names are for `WORKER_STANDALONE=1` SQLite queues. When leased from Next.js, expect the shared UPPERCASE types above.
+These lowercase CLI names are for `WORKER_STANDALONE=1` SQLite queues. When leased from Next.js, expect the shared UPPERCASE types above. `kb_ingest` is standalone-only (marks loser hashes into the monotone KB) — it has no uppercase web counterpart.
+
+**Knowledge base docs (`/api/knowledge`) are not a job at all.** Text extraction (txt/md/pdf → plaintext) runs synchronously inside the Next.js upload route, because the worker is a separate process/host with no access to `apps/web`'s local `uploads/` filesystem. `PipelineRun.config.knowledgeDocIds` names which READY docs to include; `/api/pipeline` resolves them into a bounded `knowledgeContext` string and puts it straight on the `PIPELINE_RUN` job payload, which the worker appends to the LLM prompt for every provider.
 
 **Key web API routes (implemented under `apps/web/src/app/api`):**
 
@@ -115,7 +116,7 @@ These lowercase CLI names are for `WORKER_STANDALONE=1` SQLite queues. When leas
 | Alphas | `/api/alphas`, `/api/alphas/:id`, `/api/alphas/lineage` |
 | Submit | `/api/submit-queue`, `/api/submit-queue/:id` |
 | BYOK | `/api/llm-keys` |
-| KB | `/api/knowledge` |
+| KB | `/api/knowledge`, `/api/knowledge/:id` |
 | Quota | `/api/quota` |
 | Settings | `/api/settings` |
 | Worker internals | `/api/internal/brain-credentials`, `/api/internal/llm-keys`, `/api/internal/mock/progress` |

@@ -6,6 +6,7 @@ import { requireSession } from "@/lib/session";
 import { getPrimaryTenantForUser } from "@/lib/tenant";
 import { enqueueJob } from "@/lib/jobs";
 import { isBrainMock } from "@/lib/worker-auth";
+import { buildKnowledgeContext } from "@/lib/kb-extract";
 import { PipelineConfigSchema } from "@wadquant/shared";
 
 /**
@@ -85,6 +86,25 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Resolve selected knowledge docs into the bounded text block the worker will
+  // append to the LLM prompt — every provider reads the same field, so a doc
+  // enabled here reaches OpenRouter, Gemini, NVIDIA NIM, DeepSeek, MiniMax,
+  // OpenAI, Anthropic, and custom endpoints alike.
+  let knowledgeContext: string | undefined;
+  const knowledgeDocIds = body.config.knowledgeDocIds;
+  if (knowledgeDocIds?.length) {
+    const docs = await prisma.knowledgeDoc.findMany({
+      where: { id: { in: knowledgeDocIds }, tenantId: tenant.id, status: "READY" },
+      select: { filename: true, extractedText: true },
+    });
+    const usable = docs.filter(
+      (d): d is { filename: string; extractedText: string } => !!d.extractedText
+    );
+    if (usable.length) {
+      knowledgeContext = buildKnowledgeContext(usable);
+    }
+  }
+
   const run = await prisma.pipelineRun.create({
     data: {
       tenantId: tenant.id,
@@ -125,6 +145,7 @@ export async function POST(req: NextRequest) {
       reviewBeforeSubmit: body.reviewBeforeSubmit,
       autoSubmit: body.autoSubmit,
       mock: isBrainMock(),
+      knowledgeContext,
     } as unknown as Prisma.InputJsonValue,
   });
 

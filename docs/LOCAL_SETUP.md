@@ -360,9 +360,9 @@ curl -s -H "X-Worker-Token: $TOKEN" http://localhost:3000/api/jobs/lease
 
 ### L. KB upload
 
-1. Upload a small `.txt` / `.md` with expressions or notes.
-2. Job type `KB_EXTRACT` runs.
-3. Subsequent generations avoid verbatim losers / hashed dupes.
+1. Upload a small `.txt` / `.md` / `.pdf` on the Fields / KB page — extraction runs inline, no job queue involved; the doc should flip to `READY` in the response.
+2. On the Pipeline page, open **AI & Model Config** → enable LLM → toggle **Use knowledge base** and confirm the doc appears and is selectable.
+3. Start a run and check worker logs / prompt playground: the doc's text should be appended to the LLM user prompt (or substituted at `{knowledge}` if the template defines it).
 
 ### M. BYOK LLM
 
