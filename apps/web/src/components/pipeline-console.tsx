@@ -8,8 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { AlertTriangle } from "lucide-react";
 import { PipelineCommandCenter } from "@/components/viz/pipeline-command-center";
-import { PipelineRunConfig, type GenerationMode } from "@/components/pipeline-run-config";
-import { PipelineRunConfig, PROVIDER_MODELS, type KnowledgeDocSummary } from "@/components/pipeline-run-config";
+import { PipelineRunConfig, PROVIDER_MODELS, type GenerationMode, type KnowledgeDocSummary } from "@/components/pipeline-run-config";
 import { PipelinePromptPlayground } from "@/components/pipeline-prompt-playground";
 
 type Run = {

@@ -53,7 +53,6 @@ const GENERATION_MODES: {
   },
 ];
 
-const PROVIDER_MODELS: Record<string, { value: string; label: string }[]> = {
 export interface KnowledgeDocSummary {
   id: string;
   filename: string;
