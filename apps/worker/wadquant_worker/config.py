@@ -30,6 +30,9 @@ class WorkerConfig:
     openrouter_api_key: str = ""
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_model: str = "deepseek/deepseek-chat"
+    default_generation_mode: str = "HYBRID"  # COMBINATORIAL | LLM | HYBRID
+    llm_failure_policy: str = "pause"  # pause | fail | fallback_combinatorial
+    llm_max_retries: int = 3
     default_batch_size: int = 20
     multi_sim_size: int = 5
     poll_interval_sec: float = 2.0
@@ -63,6 +66,9 @@ class WorkerConfig:
             openrouter_api_key=os.getenv("OPENROUTER_API_KEY", ""),
             openrouter_base_url=os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
             openrouter_model=os.getenv("OPENROUTER_MODEL", "deepseek/deepseek-chat"),
+            default_generation_mode=os.getenv("DEFAULT_GENERATION_MODE", "HYBRID").upper(),
+            llm_failure_policy=os.getenv("LLM_FAILURE_POLICY", "pause").lower(),
+            llm_max_retries=int(os.getenv("LLM_MAX_RETRIES", "3")),
             default_batch_size=int(os.getenv("DEFAULT_BATCH_SIZE", "20")),
             multi_sim_size=max(2, min(10, int(os.getenv("MULTI_SIM_SIZE", "5")))),
             poll_interval_sec=float(os.getenv("POLL_INTERVAL_SEC", "2")),

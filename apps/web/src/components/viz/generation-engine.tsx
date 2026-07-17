@@ -1,15 +1,22 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import type { GenerationInfo } from "@/lib/use-pipeline-telemetry";
+import type { GenerationInfo, LlmStatus } from "@/lib/use-pipeline-telemetry";
 import { Badge } from "@/components/ui/badge";
 
 interface GenerationEngineProps {
   generation: GenerationInfo;
+  llmStatus?: LlmStatus;
   className?: string;
 }
 
-export function GenerationEngine({ generation, className }: GenerationEngineProps) {
+const MODE_LABEL: Record<string, string> = {
+  COMBINATORIAL: "Combinatorial only",
+  LLM: "LLM only",
+  HYBRID: "Hybrid",
+};
+
+export function GenerationEngine({ generation, llmStatus, className }: GenerationEngineProps) {
   const total =
     generation.templateCount +
     generation.llmCount +
@@ -18,6 +25,8 @@ export function GenerationEngine({ generation, className }: GenerationEngineProp
     generation.injectCount +
     generation.refineCount;
 
+  const mode = generation.mode ?? llmStatus?.mode ?? undefined;
+
   return (
     <div className={cn("viz-panel rounded-lg overflow-hidden", className)}>
       <div className="viz-panel-header px-4 py-2.5 flex items-center justify-between">
@@ -25,10 +34,24 @@ export function GenerationEngine({ generation, className }: GenerationEngineProp
         <span className="font-mono text-[10px] text-slate-500">{total} candidates generated</span>
       </div>
       <div className="p-4 space-y-4">
+        {mode && (
+          <div className="flex items-center justify-between text-[10px] font-mono">
+            <span className="text-slate-400">Mode:</span>
+            <Badge variant="default" className="text-[9px] font-mono">
+              {MODE_LABEL[mode] ?? mode}
+            </Badge>
+          </div>
+        )}
+
         {/* Method breakdown */}
         <div className="grid grid-cols-2 gap-3">
           <MethodStat label="Template Grid" count={generation.templateCount} pct={total > 0 ? (generation.templateCount / total) * 100 : 0} color="bg-blue-500" />
-          <MethodStat label="LLM Generator" count={generation.llmCount} pct={total > 0 ? (generation.llmCount / total) * 100 : 0} color="bg-purple-500" />
+          <MethodStat
+            label={`LLM Generator${generation.llmMultiStrandCount ? ` (${generation.llmMultiStrandCount} multi-strand)` : ""}`}
+            count={generation.llmCount}
+            pct={total > 0 ? (generation.llmCount / total) * 100 : 0}
+            color="bg-purple-500"
+          />
           <MethodStat label="Mutator" count={generation.mutationCount} pct={total > 0 ? (generation.mutationCount / total) * 100 : 0} color="bg-amber-500" />
           <MethodStat label="Refiner" count={generation.refineCount} pct={total > 0 ? (generation.refineCount / total) * 100 : 0} color="bg-cyan-500" />
         </div>
@@ -50,15 +73,22 @@ export function GenerationEngine({ generation, className }: GenerationEngineProp
           </div>
         </div>
 
-        {/* LLM Status indicator */}
+        {/* LLM Status indicator — reflects real calls this run, not just config */}
         <div className="border-t border-slate-800/60 pt-3 flex items-center justify-between">
           <span className="text-[10px] text-slate-400 font-mono">LLM Coprocessor:</span>
-          {generation.llmModel ? (
-            <Badge variant="default" className="text-[9px] font-mono">
-              {generation.llmProvider === "OPENROUTER" ? "OpenRouter" : "Custom"} · {generation.llmModel.split("/").pop()}
+          {llmStatus && llmStatus.totalCalls > 0 ? (
+            <Badge
+              variant={llmStatus.lastOk === false || llmStatus.paused ? "fail" : llmStatus.degraded ? "warn" : "pass"}
+              className="text-[9px] font-mono"
+            >
+              {llmStatus.lastModel?.split("/").pop() ?? generation.llmModel ?? "LLM"} · {llmStatus.totalOk}/{llmStatus.totalCalls} calls OK
+            </Badge>
+          ) : mode === "LLM" || mode === "HYBRID" ? (
+            <Badge variant="warn" className="text-[9px] font-mono animate-pulse">
+              Selected — no calls made yet
             </Badge>
           ) : (
-            <span className="text-[9px] font-mono text-slate-500">Disabled (Templates only)</span>
+            <span className="text-[9px] font-mono text-slate-500">Not used (Templates only)</span>
           )}
         </div>
       </div>

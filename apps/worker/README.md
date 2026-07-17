@@ -37,7 +37,10 @@ See [`.env.example`](.env.example). Important vars:
 | `BRAIN_MOCK` | `0` | Fake simulations for offline testing |
 | `BRAIN_RATE_LIMIT_FLOOR` | `1` | Stop sims when remaining ≤ floor |
 | `CORR_THRESHOLD` | `0.7` | Self/prod corr gate before submit |
-| `OPENROUTER_API_KEY` | — | Optional LLM propose (OpenAI-compatible) |
+| `OPENROUTER_API_KEY` | — | LLM propose (OpenAI-compatible); required for LLM/Hybrid mode |
+| `DEFAULT_GENERATION_MODE` | `HYBRID` | `COMBINATORIAL` \| `LLM` \| `HYBRID` when a run doesn't say explicitly |
+| `LLM_FAILURE_POLICY` | `pause` | `pause` \| `fail` \| `fallback_combinatorial` if LLM-only mode fails every call |
+| `LLM_MAX_RETRIES` | `3` | Retry attempts (exponential backoff) per LLM call before it's a failure |
 | `REVIEW_MODE` | `0` | Never auto-submit; queue for review |
 
 ## Run
@@ -107,7 +110,14 @@ wadquant_worker/
 
 ### Pipeline flow
 
-1. Hybrid generate (template grid + mutations + optional LLM)
+1. Generate, per selected mode (`config.generationMethods`: `["TEMPLATE"]` / `["LLM"]` / `["TEMPLATE","LLM"]`):
+   - **Combinatorial**: template grid + deterministic mutations + random fill. No LLM calls.
+   - **LLM**: every candidate comes from the LLM (optionally multi-strand composites). No template/random fallback —
+     if every LLM call fails this run, `LLM_FAILURE_POLICY` decides what happens (pause / fail / fallback).
+   - **Hybrid**: an explicit fraction of the batch is reserved for the LLM and that call always happens first,
+     before the template grid gets a chance to fill the quota, so the LLM is never silently starved out.
+   - If no `generationMethods` is specified at all (legacy payloads), behaves like Hybrid but never fails if no
+     LLM is configured — it just runs combinatorial-only, same as before this mode system existed.
 2. Dedupe via SHA-256 config hash + AST fingerprint; skip monotone losers
 3. Multi-sim compatible batches (2–10 REGULAR alphas)
 4. Score with BRAIN `is.checks` only (PASS/FAIL authoritative)

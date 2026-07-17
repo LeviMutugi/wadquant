@@ -103,6 +103,8 @@ class WorkerLoop:
             "abandoned": result.abandoned,
             "losers_marked": result.losers_marked,
             "quota_paused": result.quota_paused,
+            "llm_paused": result.llm_paused,
+            "generation": result.generation,
             "alphas": result.alphas[:50],
             "review_queue": result.review_queue,
             "errors": result.errors[:20],
@@ -190,7 +192,7 @@ class WorkerLoop:
                 "percent": int(payload.get("percent") or _STAGE_PERCENT.get(stage, 50)),
                 "meta": payload,
             }
-            if stage == "quota_pause":
+            if stage in ("quota_pause", "llm_pause"):
                 body["pipelineStatus"] = "PAUSED"
             elif stage == "done":
                 body["pipelineStatus"] = "COMPLETED"

@@ -1,8 +1,10 @@
 import unittest
 from unittest.mock import MagicMock, patch
+
+import httpx
 import pytest
 
-from wadquant_worker.pipeline.llm import LLMClient
+from wadquant_worker.pipeline.llm import LLMClient, LLMConfigError
 
 
 @patch("httpx.Client")
@@ -261,4 +263,78 @@ def test_nvidia_standard_chat_model(mock_client_cls):
     assert body["temperature"] == 0.7
     assert body["max_tokens"] == 4096
     assert alphas == ["ts_delta(volume, 3)"]
+
+
+@patch("httpx.Client")
+def test_propose_batch_retries_transient_error_then_succeeds(mock_client_cls):
+    mock_client = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_client
+    ok_resp = MagicMock()
+    ok_resp.json.return_value = {"choices": [{"message": {"content": '["rank(close)"]'}}]}
+    mock_client.post.side_effect = [httpx.ConnectError("boom"), ok_resp]
+
+    client = LLMClient(api_key="k", max_retries=3, retry_base_delay=0.001)
+    result = client.propose_batch(n=1)
+
+    assert result.ok
+    assert result.attempts == 2
+    assert result.expressions == ["rank(close)"]
+    assert mock_client.post.call_count == 2
+
+
+@patch("httpx.Client")
+def test_propose_batch_exhausts_retries_and_reports_failure(mock_client_cls):
+    mock_client = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_client
+    mock_client.post.side_effect = httpx.ConnectError("still down")
+
+    client = LLMClient(api_key="k", max_retries=3, retry_base_delay=0.001)
+    result = client.propose_batch(n=1)
+
+    assert not result.ok
+    assert result.attempts == 3
+    assert result.error_type == "transient"
+    assert mock_client.post.call_count == 3
+
+
+@patch("httpx.Client")
+def test_propose_batch_auth_error_fails_fast_without_retry(mock_client_cls):
+    mock_client = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_client
+    resp = MagicMock()
+    resp.raise_for_status.side_effect = httpx.HTTPStatusError(
+        "401", request=MagicMock(), response=MagicMock(status_code=401)
+    )
+    mock_client.post.return_value = resp
+
+    client = LLMClient(api_key="bad-key", max_retries=3, retry_base_delay=0.001)
+    with pytest.raises(LLMConfigError):
+        client.propose_batch(n=1)
+
+    # No retries burned on a config/auth problem — it fails on the first attempt.
+    assert mock_client.post.call_count == 1
+
+
+@patch("httpx.Client")
+def test_propose_batch_parses_multi_strand_structured_candidates(mock_client_cls):
+    mock_client = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_client
+    content = (
+        '[{"strands": [{"expr": "ts_delta(close,5)", "rationale": "mom"}, '
+        '{"expr": "ts_zscore(volume,20)", "rationale": "vol"}], '
+        '"combiner": "rank_sum", "rationale": "combo"}, "rank(close)"]'
+    )
+    resp = MagicMock()
+    resp.json.return_value = {"choices": [{"message": {"content": content}}]}
+    mock_client.post.return_value = resp
+
+    client = LLMClient(api_key="k")
+    result = client.propose_batch(n=2)
+
+    assert result.ok
+    assert len(result.candidates) == 2
+    assert len(result.candidates[0].strands) == 2
+    assert result.candidates[1].expression == "rank(close)"
+    meta = result.to_meta()
+    assert meta["multiStrandCount"] == 1
 

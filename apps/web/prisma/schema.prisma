@@ -158,9 +158,31 @@ model PipelineRun {
   brainAccount BrainAccount? @relation(fields: [brainAccountId], references: [id], onDelete: SetNull)
   simulations  Simulation[]
   jobs         Job[]
+  events       PipelineEvent[]
 
   @@index([tenantId, status])
   @@index([tenantId, createdAt])
+}
+
+/// Append-only activity log for a pipeline run — generation-stage and LLM
+/// call events, so "is the LLM actually running" has a real, persisted
+/// answer instead of only the latest in-place progress snapshot.
+model PipelineEvent {
+  id            String   @id @default(cuid())
+  pipelineRunId String
+  tenantId      String
+  /// e.g. generate | llm_call | llm_pause | llm_fallback | llm_degraded | dedupe | simulate | refine | quota_pause
+  kind          String
+  level         String   @default("info") // info | warn | error
+  message       String?
+  /// Structured payload — call latency, model, requested/returned/accepted counts, error text, etc.
+  meta          Json?
+  createdAt     DateTime @default(now())
+
+  pipelineRun PipelineRun @relation(fields: [pipelineRunId], references: [id], onDelete: Cascade)
+
+  @@index([pipelineRunId, createdAt])
+  @@index([tenantId, kind])
 }
 
 model Alpha {
