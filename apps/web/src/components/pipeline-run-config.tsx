@@ -1,6 +1,6 @@
 "use client";
 
-import { Sliders, Sparkles, KeyRound, AlertTriangle } from "lucide-react";
+import { Sliders, Sparkles, KeyRound, AlertTriangle, Layers, Bot, Combine } from "lucide-react";
 import Link from "next/link";
 import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,34 @@ interface LlmKey {
   provider: string;
   label: string | null;
 }
+
+export type GenerationMode = "COMBINATORIAL" | "LLM" | "HYBRID";
+
+const GENERATION_MODES: {
+  value: GenerationMode;
+  label: string;
+  description: string;
+  icon: typeof Layers;
+}[] = [
+  {
+    value: "COMBINATORIAL",
+    label: "Combinatorial",
+    description: "Template grid + deterministic mutations only. No LLM calls.",
+    icon: Layers,
+  },
+  {
+    value: "HYBRID",
+    label: "Hybrid",
+    description: "LLM is always invoked every run, reserved slots run first; templates fill the rest.",
+    icon: Combine,
+  },
+  {
+    value: "LLM",
+    label: "LLM only",
+    description: "Every candidate comes from the LLM. No template/random fallback.",
+    icon: Bot,
+  },
+];
 
 const PROVIDER_MODELS: Record<string, { value: string; label: string }[]> = {
   OPENROUTER: [
@@ -127,8 +155,8 @@ interface PipelineRunConfigProps {
   setAutoSubmit: (v: boolean) => void;
   reviewBeforeSubmit: boolean;
   setReviewBeforeSubmit: (v: boolean) => void;
-  enableLlm: boolean;
-  setEnableLlm: (v: boolean) => void;
+  generationMode: GenerationMode;
+  setGenerationMode: (v: GenerationMode) => void;
   storedKeys: LlmKey[];
   selectedProvider: string;
   setSelectedProvider: (v: string) => void;
@@ -163,8 +191,8 @@ export function PipelineRunConfig({
   setAutoSubmit,
   reviewBeforeSubmit,
   setReviewBeforeSubmit,
-  enableLlm,
-  setEnableLlm,
+  generationMode,
+  setGenerationMode,
   storedKeys,
   selectedProvider,
   setSelectedProvider,
@@ -305,19 +333,52 @@ export function PipelineRunConfig({
 
         {activeTab === "llm" && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-200">Enable LLM Signal Generator</h3>
-                <p className="text-xs text-slate-400">Use generative AI alongside deterministic grids</p>
+            <div>
+              <h3 className="text-sm font-semibold text-slate-200 mb-1">Generation Mode</h3>
+              <p className="text-xs text-slate-400 mb-3">
+                Controls what actually generates candidates this run — not just what&apos;s configured.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" data-tour="generation-mode">
+                {GENERATION_MODES.map((m) => {
+                  const Icon = m.icon;
+                  const disabled = m.value !== "COMBINATORIAL" && storedKeys.length === 0;
+                  const active = generationMode === m.value;
+                  return (
+                    <button
+                      key={m.value}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => setGenerationMode(m.value)}
+                      className={`flex flex-col items-start gap-1 rounded border p-2.5 text-left transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                        active
+                          ? "border-emerald-500 bg-emerald-500/10"
+                          : "border-slate-800 bg-slate-950/40 hover:border-slate-700"
+                      }`}
+                    >
+                      <span className={`flex items-center gap-1.5 text-xs font-semibold ${active ? "text-emerald-400" : "text-slate-200"}`}>
+                        <Icon className="h-3.5 w-3.5" />
+                        {m.label}
+                      </span>
+                      <span className="text-[10px] text-slate-500 leading-snug">{m.description}</span>
+                    </button>
+                  );
+                })}
               </div>
-              <Switch checked={enableLlm} disabled={storedKeys.length === 0} onCheckedChange={setEnableLlm} />
+              {generationMode === "LLM" && (
+                <p className="mt-2 text-[10px] text-amber-400/90">
+                  If every LLM call fails this run, the pipeline pauses and waits rather than silently falling back
+                  to combinatorial generation. Change this in Advanced settings if you&apos;d rather it fall back automatically.
+                </p>
+              )}
             </div>
 
             {storedKeys.length === 0 ? (
               <div className="flex flex-col items-center justify-center p-4 border border-dashed border-amber-800 bg-amber-950/20 text-center rounded">
                 <AlertTriangle className="h-5 w-5 text-amber-400 mb-1" />
                 <p className="text-xs text-slate-200 font-semibold">No LLM API keys linked</p>
-                <p className="text-[10px] text-slate-400 mt-0.5 max-w-[280px]">To run AI alpha generations, you must configure a key.</p>
+                <p className="text-[10px] text-slate-400 mt-0.5 max-w-[280px]">
+                  Combinatorial mode works without a key. To use Hybrid or LLM-only mode, configure a key.
+                </p>
                 <Button asChild size="sm" variant="warning" className="mt-3">
                   <Link href="/dashboard/llm" className="inline-flex items-center gap-1">
                     <KeyRound className="h-3 w-3" />
@@ -326,7 +387,7 @@ export function PipelineRunConfig({
                 </Button>
               </div>
             ) : (
-              enableLlm && (
+              generationMode !== "COMBINATORIAL" && (
                 <div className="space-y-4 pt-2 border-t border-slate-800 animate-in fade-in-0 duration-200">
                   <div className="space-y-1.5">
                     <Label className="inline-flex items-center gap-1.5">

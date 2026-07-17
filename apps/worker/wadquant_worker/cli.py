@@ -39,6 +39,19 @@ def main(argv: list[str] | None = None) -> int:
     pipe.add_argument("--review", action="store_true")
     pipe.add_argument("--no-submit", action="store_true")
     pipe.add_argument("--no-refine", action="store_true")
+    pipe.add_argument(
+        "--generation-mode",
+        choices=["COMBINATORIAL", "LLM", "HYBRID"],
+        default=None,
+        help="Force a generation mode. COMBINATORIAL=templates only (no LLM calls). "
+        "LLM=LLM proposals only, no template fallback. HYBRID=both, LLM always invoked.",
+    )
+    pipe.add_argument(
+        "--llm-failure-policy",
+        choices=["pause", "fail", "fallback_combinatorial"],
+        default=None,
+        help="What to do if LLM mode is selected and every LLM call fails this run.",
+    )
     pipe.add_argument("--payload", default="{}")
 
     auth = sub.add_parser("auth", help="Test BRAIN authentication")
@@ -114,6 +127,14 @@ def main(argv: list[str] | None = None) -> int:
             payload["submit"] = False
         if args.no_refine:
             payload["refine"] = False
+        if args.generation_mode:
+            payload["generation_methods"] = (
+                ["TEMPLATE"] if args.generation_mode == "COMBINATORIAL"
+                else ["LLM"] if args.generation_mode == "LLM"
+                else ["TEMPLATE", "LLM"]
+            )
+        if args.llm_failure_policy:
+            payload["llm_failure_policy"] = args.llm_failure_policy
         job = {"id": "cli_pipeline", "type": "pipeline_run", "payload": payload}
         result = loop.process_one(job)
         print(json.dumps(_result_dict(result), indent=2))
@@ -191,6 +212,8 @@ def _result_dict(result: Any) -> dict[str, Any]:
         "abandoned": result.abandoned,
         "losers_marked": result.losers_marked,
         "quota_paused": result.quota_paused,
+        "llm_paused": getattr(result, "llm_paused", False),
+        "generation": getattr(result, "generation", {}),
         "alphas": result.alphas,
         "review_queue": result.review_queue,
         "errors": result.errors,

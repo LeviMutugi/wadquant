@@ -57,8 +57,13 @@ export function PipelineCommandCenter({ runId, className }: PipelineCommandCente
         <div className="space-y-4 lg:col-span-2">
           {/* Generation and Reasoning */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <GenerationEngine generation={telemetry.generation} />
-            <LLMReasoning generation={telemetry.generation} alphas={telemetry.alphas} />
+            <GenerationEngine generation={telemetry.generation} llmStatus={telemetry.llmStatus} />
+            <LLMReasoning
+              llmStatus={telemetry.llmStatus}
+              events={telemetry.events}
+              alphas={telemetry.alphas}
+              config={telemetry.config}
+            />
           </div>
           {/* Refine Tracker and Quota */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

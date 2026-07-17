@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { AlertTriangle } from "lucide-react";
 import { PipelineCommandCenter } from "@/components/viz/pipeline-command-center";
-import { PipelineRunConfig } from "@/components/pipeline-run-config";
+import { PipelineRunConfig, type GenerationMode } from "@/components/pipeline-run-config";
 import { PipelinePromptPlayground } from "@/components/pipeline-prompt-playground";
 
 type Run = {
@@ -46,7 +46,7 @@ export function PipelineConsole() {
 
   /* --- Key availability & selection states --- */
   const [storedKeys, setStoredKeys] = useState<LlmKey[]>([]);
-  const [enableLlm, setEnableLlm] = useState(false);
+  const [generationMode, setGenerationMode] = useState<GenerationMode>("COMBINATORIAL");
   const [selectedProvider, setSelectedProvider] = useState("");
   const [llmModel, setLlmModel] = useState("");
   const [customModel, setCustomModel] = useState("");
@@ -70,7 +70,7 @@ export function PipelineConsole() {
         const data = await res.json();
         setStoredKeys(data.keys || []);
         if (data.keys && data.keys.length > 0) {
-          setEnableLlm(true);
+          setGenerationMode("HYBRID");
           const firstKey = data.keys[0];
           setSelectedProvider(firstKey.provider);
           setLlmModel("deepseek/deepseek-chat");
@@ -102,6 +102,12 @@ export function PipelineConsole() {
   }, [activeId, refresh]);
 
   async function startRun() {
+    const llmEnabled = generationMode !== "COMBINATORIAL";
+    if (llmEnabled && storedKeys.length === 0) {
+      toast.error(`${generationMode === "LLM" ? "LLM-only" : "Hybrid"} mode requires an LLM key. Configure one or switch to Combinatorial mode.`);
+      return;
+    }
+
     setLoading(true);
     try {
       const injectExpressions = inject
@@ -109,10 +115,8 @@ export function PipelineConsole() {
         .map((s) => s.trim())
         .filter(Boolean);
 
-      const generationMethods = ["TEMPLATE"];
-      if (enableLlm) {
-        generationMethods.push("LLM");
-      }
+      const generationMethods =
+        generationMode === "COMBINATORIAL" ? ["TEMPLATE"] : generationMode === "LLM" ? ["LLM"] : ["TEMPLATE", "LLM"];
 
       const finalModel = selectedProvider === "CUSTOM" ? customModel : llmModel;
 
@@ -134,10 +138,10 @@ export function PipelineConsole() {
               language,
             },
             maxSimulations: Number(maxSims),
-            llmProvider: enableLlm ? selectedProvider : undefined,
-            llmModel: enableLlm ? finalModel : undefined,
-            systemPrompt: enableLlm ? systemPrompt : undefined,
-            userPromptTemplate: enableLlm ? userPromptTemplate : undefined,
+            llmProvider: llmEnabled ? selectedProvider : undefined,
+            llmModel: llmEnabled ? finalModel : undefined,
+            systemPrompt: llmEnabled ? systemPrompt : undefined,
+            userPromptTemplate: llmEnabled ? userPromptTemplate : undefined,
             paceToLimitMinusOne: true,
             generationMethods,
             injectExpressions,
@@ -209,8 +213,8 @@ export function PipelineConsole() {
         setAutoSubmit={setAutoSubmit}
         reviewBeforeSubmit={reviewBeforeSubmit}
         setReviewBeforeSubmit={setReviewBeforeSubmit}
-        enableLlm={enableLlm}
-        setEnableLlm={setEnableLlm}
+        generationMode={generationMode}
+        setGenerationMode={setGenerationMode}
         storedKeys={storedKeys}
         selectedProvider={selectedProvider}
         setSelectedProvider={setSelectedProvider}
@@ -224,7 +228,7 @@ export function PipelineConsole() {
         loading={loading}
       />
 
-      {enableLlm && (
+      {generationMode !== "COMBINATORIAL" && (
         <PipelinePromptPlayground
           systemPrompt={systemPrompt}
           setSystemPrompt={setSystemPrompt}

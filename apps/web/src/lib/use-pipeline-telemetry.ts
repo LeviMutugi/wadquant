@@ -63,6 +63,7 @@ export interface QuotaPoint {
 export interface GenerationInfo {
   templateCount: number;
   llmCount: number;
+  llmMultiStrandCount: number;
   mutationCount: number;
   randomCount: number;
   injectCount: number;
@@ -71,6 +72,35 @@ export interface GenerationInfo {
   llmProvider?: string;
   fieldsUsed?: string[];
   templatesUsed?: string[];
+  mode?: string;
+  modeExplicit?: boolean;
+}
+
+export interface LlmStatus {
+  mode: string | null;
+  modeExplicit: boolean | null;
+  totalCalls: number;
+  totalOk: number;
+  totalFailed: number;
+  lastCallAt: string | null;
+  lastOk: boolean | null;
+  lastError: string | null;
+  lastErrorType: string | null;
+  lastLatencyMs: number | null;
+  lastModel: string | null;
+  paused: boolean;
+  pauseMessage: string | null;
+  degraded: boolean;
+  degradedMessage: string | null;
+}
+
+export interface PipelineEventInfo {
+  id: string;
+  kind: string;
+  level: "info" | "warn" | "error" | string;
+  message: string | null;
+  meta: Record<string, unknown> | null;
+  createdAt: string;
 }
 
 export interface PipelineMetrics {
@@ -108,6 +138,8 @@ export interface TelemetryState {
   alphas: AlphaRecord[];
   metrics: PipelineMetrics;
   generation: GenerationInfo;
+  llmStatus: LlmStatus;
+  events: PipelineEventInfo[];
   refineTracks: RefineTrackInfo[];
   correlation: CorrelationInfo;
   quotaTimeline: QuotaPoint[];
@@ -151,11 +183,30 @@ const EMPTY_STATE: TelemetryState = {
   generation: {
     templateCount: 0,
     llmCount: 0,
+    llmMultiStrandCount: 0,
     mutationCount: 0,
     randomCount: 0,
     injectCount: 0,
     refineCount: 0,
   },
+  llmStatus: {
+    mode: null,
+    modeExplicit: null,
+    totalCalls: 0,
+    totalOk: 0,
+    totalFailed: 0,
+    lastCallAt: null,
+    lastOk: null,
+    lastError: null,
+    lastErrorType: null,
+    lastLatencyMs: null,
+    lastModel: null,
+    paused: false,
+    pauseMessage: null,
+    degraded: false,
+    degradedMessage: null,
+  },
+  events: [],
   refineTracks: [],
   correlation: { hashDupes: 0, fpDupes: 0, nearDupes: 0, platformCorrelations: [] },
   quotaTimeline: [],
@@ -259,12 +310,23 @@ export function usePipelineTelemetry(runId: string | null) {
       }
 
       // Source counts
-      const sourceCounts = { templateCount: 0, llmCount: 0, mutationCount: 0, randomCount: 0, injectCount: 0, refineCount: 0 };
+      const sourceCounts = {
+        templateCount: 0,
+        llmCount: 0,
+        llmMultiStrandCount: 0,
+        mutationCount: 0,
+        randomCount: 0,
+        injectCount: 0,
+        refineCount: 0,
+      };
       for (const a of alphas) {
         const src = (a.source ?? "template").toLowerCase();
         if (src === "template") sourceCounts.templateCount++;
         else if (src === "llm") sourceCounts.llmCount++;
-        else if (src === "mutation") sourceCounts.mutationCount++;
+        else if (src === "llm_multi_strand") {
+          sourceCounts.llmCount++;
+          sourceCounts.llmMultiStrandCount++;
+        } else if (src === "mutation") sourceCounts.mutationCount++;
         else if (src === "random") sourceCounts.randomCount++;
         else if (src === "inject") sourceCounts.injectCount++;
         else if (src === "refine") sourceCounts.refineCount++;
@@ -298,6 +360,11 @@ export function usePipelineTelemetry(runId: string | null) {
 
       // Correlation info
       const correlation: CorrelationInfo = data.correlation ?? { hashDupes: 0, fpDupes: 0, nearDupes: 0, platformCorrelations: [] };
+
+      // LLM activity — real call-by-call status, not a static enabled flag
+      const llmStatus: LlmStatus = data.llmStatus ?? EMPTY_STATE.llmStatus;
+      const events: PipelineEventInfo[] = (data.events ?? []) as PipelineEventInfo[];
+      const generationSummary = (data.generation ?? {}) as Record<string, unknown>;
 
       // Metrics history ring buffer (max 60 pts)
       const now = new Date().toISOString();
@@ -335,7 +402,11 @@ export function usePipelineTelemetry(runId: string | null) {
           ...sourceCounts,
           llmModel: config.llmModel,
           llmProvider: config.llmProvider,
+          mode: (generationSummary.mode as string) ?? llmStatus.mode ?? undefined,
+          modeExplicit: (generationSummary.modeExplicit as boolean) ?? llmStatus.modeExplicit ?? undefined,
         },
+        llmStatus,
+        events,
         refineTracks,
         correlation,
         quotaTimeline,

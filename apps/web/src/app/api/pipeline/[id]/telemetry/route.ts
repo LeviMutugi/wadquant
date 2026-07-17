@@ -26,7 +26,7 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
   if (!run) return Response.json({ error: "Not found" }, { status: 404 });
 
   // Parallel fetch all related data
-  const [simulations, jobs, quotaSnapshots] = await Promise.all([
+  const [simulations, jobs, quotaSnapshots, events] = await Promise.all([
     prisma.simulation.findMany({
       where: { pipelineRunId: id },
       orderBy: { createdAt: "desc" },
@@ -52,6 +52,11 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
       where: { tenantId: tenant.id },
       orderBy: { createdAt: "desc" },
       take: 100,
+    }),
+    prisma.pipelineEvent.findMany({
+      where: { pipelineRunId: id },
+      orderBy: { createdAt: "desc" },
+      take: 200,
     }),
   ]);
 
@@ -137,6 +142,7 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
   let abandoned = 0;
   let losersMarked = 0;
   let quotaPaused = false;
+  let llmPaused = false;
   const errors: string[] = [];
   const refineTracks: unknown[] = [];
 
@@ -147,6 +153,7 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
       if (typeof r.abandoned === "number") abandoned = Math.max(abandoned, r.abandoned);
       if (typeof r.losers_marked === "number") losersMarked = Math.max(losersMarked, r.losers_marked);
       if (r.quota_paused === true) quotaPaused = true;
+      if (r.llm_paused === true) llmPaused = true;
       if (Array.isArray(r.errors)) {
         for (const e of r.errors) {
           if (typeof e === "string" && !errors.includes(e)) errors.push(e);
@@ -154,6 +161,45 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
       }
     }
   }
+
+  // Generation summary — prefer the final persisted job.result (survives
+  // after the run), fall back to the last "generate" event meta while running.
+  let generation: Record<string, unknown> | null = null;
+  for (const job of jobs) {
+    if (job.result && typeof job.result === "object") {
+      const r = job.result as Record<string, unknown>;
+      if (r.generation && typeof r.generation === "object") generation = r.generation as Record<string, unknown>;
+    }
+  }
+
+  // LLM activity — derived from the persisted event log, not just the
+  // latest snapshot, so "is the LLM actually running" has a real answer.
+  const llmCallEvents = events.filter((e) => e.kind === "llm_call");
+  const generateEvent = events.find((e) => e.kind === "generate");
+  const pauseEvent = events.find((e) => e.kind === "llm_pause");
+  const degradedEvent = events.find((e) => e.kind === "llm_degraded" || e.kind === "llm_fallback");
+  const lastCall = llmCallEvents[0];
+  const lastCallMeta = (lastCall?.meta as Record<string, unknown>) ?? {};
+  const generateMeta = (generateEvent?.meta as Record<string, unknown>) ?? {};
+  const totalOk = llmCallEvents.filter((e) => (e.meta as Record<string, unknown> | null)?.ok === true).length;
+
+  const llmStatus = {
+    mode: (generateMeta.generationMode as string) ?? (generation?.mode as string) ?? null,
+    modeExplicit: (generateMeta.generationModeExplicit as boolean) ?? (generation?.modeExplicit as boolean) ?? null,
+    totalCalls: llmCallEvents.length,
+    totalOk,
+    totalFailed: llmCallEvents.length - totalOk,
+    lastCallAt: lastCall?.createdAt ?? null,
+    lastOk: (lastCallMeta.ok as boolean) ?? null,
+    lastError: (lastCallMeta.error as string) ?? null,
+    lastErrorType: (lastCallMeta.errorType as string) ?? null,
+    lastLatencyMs: (lastCallMeta.latencyMs as number) ?? null,
+    lastModel: (lastCallMeta.model as string) ?? null,
+    paused: Boolean(pauseEvent),
+    pauseMessage: pauseEvent?.message ?? null,
+    degraded: Boolean(degradedEvent),
+    degradedMessage: degradedEvent?.message ?? null,
+  };
 
   // Correlation info from alphas checks
   const platformCorrelations: { alphaId: string; selfCorr?: number; prodCorr?: number }[] = [];
@@ -196,8 +242,19 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
     abandoned,
     losersMarked,
     quotaPaused,
+    llmPaused,
     errors,
     refineTracks,
+    generation,
+    llmStatus,
+    events: events.map((e) => ({
+      id: e.id,
+      kind: e.kind,
+      level: e.level,
+      message: e.message,
+      meta: e.meta,
+      createdAt: e.createdAt,
+    })),
     correlation: {
       hashDupes: 0, // These are local to the worker process, shown via meta
       fpDupes: 0,

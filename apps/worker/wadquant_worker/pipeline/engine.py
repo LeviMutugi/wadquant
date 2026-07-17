@@ -13,9 +13,15 @@ from wadquant_brain.hash_cache import HashCache, config_sha256
 from wadquant_brain.models import AlphaResult
 from wadquant_worker.config import WorkerConfig
 from wadquant_worker.pipeline.correlation import CorrelationGate
-from wadquant_worker.pipeline.generator import AlphaGenerator, Candidate, chunk_for_multi_sim
+from wadquant_worker.pipeline.generator import (
+    AlphaGenerator,
+    Candidate,
+    GenerationMode,
+    GenerationPolicy,
+    chunk_for_multi_sim,
+)
 from wadquant_worker.pipeline.kb import MonotoneKB
-from wadquant_worker.pipeline.llm import LLMClient
+from wadquant_worker.pipeline.llm import LLMCallResult, LLMClient
 from wadquant_worker.pipeline.refine import RefineEngine
 from wadquant_worker.pipeline.scoring import score_alpha
 
@@ -58,6 +64,8 @@ class PipelineResult:
     abandoned: int = 0
     losers_marked: int = 0
     quota_paused: bool = False
+    llm_paused: bool = False
+    generation: dict[str, Any] = field(default_factory=dict)
     alphas: list[dict[str, Any]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     review_queue: list[dict[str, Any]] = field(default_factory=list)
@@ -154,6 +162,13 @@ class PipelineEngine:
         if config.get("injectExpressions"):
             out.setdefault("inject_expressions", config["injectExpressions"])
 
+        if config.get("generationMethods") is not None:
+            out.setdefault("generation_methods", config["generationMethods"])
+        if config.get("llmFailurePolicy"):
+            out.setdefault("llm_failure_policy", config["llmFailurePolicy"])
+        if config.get("llmMaxRetries") is not None:
+            out.setdefault("llm_max_retries", config["llmMaxRetries"])
+
         # Autonomy / review from web enums
         autonomy = out.get("autonomyMode") or out.get("autonomy") or "AUTO"
         if isinstance(autonomy, str):
@@ -203,6 +218,14 @@ class PipelineEngine:
             if progress:
                 progress({"stage": stage, "job_id": job_id, **extra})
 
+        policy = GenerationPolicy.from_methods(payload.get("generation_methods"))
+        if policy.explicit and policy.requires_llm and self.generator.llm_propose is None:
+            raise RuntimeError(
+                f"Generation mode '{policy.mode.value}' requires an LLM, but no LLM provider/key "
+                "resolved for this run. Configure an LLM key (or pick Combinatorial mode) before "
+                "starting the pipeline."
+            )
+
         # Prefer injected expressions from web when present
         inject = payload.get("inject_expressions") or payload.get("injectExpressions") or []
         if inject:
@@ -220,25 +243,80 @@ class PipelineEngine:
             # Fill remaining with generated
             if len(candidates) < batch_size:
                 more = self.generator.generate_batch(
-                    batch_size - len(candidates), payload=payload
+                    batch_size - len(candidates), payload=payload, mode=policy
                 )
                 candidates.extend(more)
         else:
-            candidates = self.generator.generate_batch(batch_size, payload=payload)
+            candidates = self.generator.generate_batch(batch_size, payload=payload, mode=policy)
         result.candidates_generated = len(candidates)
+
+        gen_report = self.generator.last_report
+        result.generation = gen_report.to_meta()
 
         report(
             "generate",
             batch_size=batch_size,
             pipelineRunId=payload.get("pipelineRunId"),
             template_count=sum(1 for c in candidates if c.source == "template"),
-            llm_count=sum(1 for c in candidates if c.source == "llm"),
+            llm_count=sum(1 for c in candidates if c.source in ("llm", "llm_multi_strand")),
+            llm_multi_strand_count=gen_report.llm_multi_strand_count,
             mutation_count=sum(1 for c in candidates if c.source == "mutation"),
             random_count=sum(1 for c in candidates if c.source == "random"),
             inject_count=sum(1 for c in candidates if c.source == "inject"),
             llm_model=payload.get("llm_model"),
             llm_provider=payload.get("llm_provider"),
+            generationMode=gen_report.mode.value,
+            generationModeExplicit=gen_report.mode_explicit,
         )
+
+        for idx, call in enumerate(gen_report.llm_calls):
+            report(
+                "llm_call",
+                pipelineRunId=payload.get("pipelineRunId"),
+                callIndex=idx,
+                ok=call.ok,
+                error=call.error,
+                errorType=call.error_type,
+                latencyMs=round(call.latency_ms, 1),
+                attempts=call.attempts,
+                model=call.model,
+                requested=call.requested,
+                returned=call.returned,
+                accepted=call.accepted,
+                multiStrandCount=call.multi_strand_count,
+            )
+
+        if gen_report.llm_unavailable and not (policy.explicit and policy.requires_llm):
+            # Legacy/implicit hybrid default: LLM was never wired, so this
+            # run is combinatorial-only. Not an error, but say so plainly.
+            result.errors.append("LLM not configured — this run used the combinatorial engine only.")
+
+        if policy.mode is GenerationMode.LLM and gen_report.llm_all_calls_failed:
+            failure_policy = str(payload.get("llm_failure_policy") or self.config.llm_failure_policy or "pause").lower()
+            last_error = gen_report.llm_calls[-1].error if gen_report.llm_calls else "unknown error"
+            msg = f"LLM generation failed in LLM-only mode: {last_error}"
+            if failure_policy == "fail":
+                raise RuntimeError(msg)
+            if failure_policy == "fallback_combinatorial":
+                result.errors.append(f"degraded: {msg}; falling back to combinatorial engine")
+                report("llm_fallback", pipelineRunId=payload.get("pipelineRunId"), reason=msg)
+                more = self.generator.generate_batch(
+                    batch_size - len(candidates), payload=payload, mode=GenerationMode.COMBINATORIAL
+                )
+                candidates.extend(more)
+                result.candidates_generated = len(candidates)
+            else:  # "pause" (default) — stop cleanly, wait for the user to fix config and resume
+                result.llm_paused = True
+                result.errors.append(msg)
+                report("llm_pause", pipelineRunId=payload.get("pipelineRunId"), reason=msg)
+                return result
+        elif policy.mode is GenerationMode.HYBRID and gen_report.llm_all_calls_failed:
+            # HYBRID already filled the shortfall from templates — this is
+            # a visible degradation flag, not a run-stopping condition.
+            last_error = gen_report.llm_calls[-1].error if gen_report.llm_calls else "unknown error"
+            msg = f"LLM unavailable this run ({last_error}); used combinatorial fallback for the LLM-reserved slots."
+            result.errors.append(f"degraded: {msg}")
+            report("llm_degraded", pipelineRunId=payload.get("pipelineRunId"), reason=msg)
 
         # Local correlation / near-dupe filter
         filtered: list[Candidate] = []
@@ -802,22 +880,31 @@ class PipelineEngine:
                 env_key = k0.get("apiKey") or env_key
                 env_base = k0.get("baseUrl") or PROVIDER_DEFAULTS.get(k0.get("provider"), env_base)
 
+        max_retries = int(payload.get("llm_max_retries") or self.config.llm_max_retries)
         client = LLMClient.from_payload_or_env(
             payload,
             env_key=env_key,
             env_base=env_base,
             env_model=env_model,
+            max_retries=max_retries,
         )
         if client:
-            def propose(p: dict[str, Any]) -> list[str]:
-                return client.propose_alphas(
-                    n=int(p.get("llm_count", 5)),
+            def propose(p: dict[str, Any], n: int) -> LLMCallResult:
+                # LLMConfigError intentionally propagates — the generator
+                # logs it as a hard-stop for this batch rather than
+                # retrying against a broken config.
+                return client.propose_batch(
+                    n=n,
                     region=p.get("region", "USA"),
                     fields=p.get("fields"),
+                    feedback=p.get("llm_feedback"),
                     system_prompt=config.get("systemPrompt"),
                     user_prompt_template=config.get("userPromptTemplate"),
+                    multi_strand=config.get("multiStrand", True),
                 )
             self.generator.llm_propose = propose
+        else:
+            self.generator.llm_propose = None
 
     def _emit_alpha(self, cand: Candidate, alpha: AlphaResult, result: PipelineResult) -> None:
         # Build raw checks list

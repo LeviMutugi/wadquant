@@ -41,6 +41,27 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     });
   }
 
+  // Append-only activity log — this is what actually answers "is the LLM
+  // running right now" over time, since job.progressMsg only ever holds
+  // the latest snapshot and overwrites on every call.
+  const pipelineRunId = body.pipelineRunId ?? job.pipelineRunId ?? undefined;
+  const stage = typeof body.meta?.stage === "string" ? body.meta.stage : undefined;
+  if (pipelineRunId && stage) {
+    const warnStages = new Set(["llm_pause", "llm_degraded", "llm_fallback", "quota_pause"]);
+    const metaOk = (body.meta as Record<string, unknown>)?.ok;
+    const level = metaOk === false ? "error" : warnStages.has(stage) ? "warn" : "info";
+    await prisma.pipelineEvent.create({
+      data: {
+        pipelineRunId,
+        tenantId: job.tenantId,
+        kind: stage,
+        level,
+        message: body.message,
+        meta: (body.meta as Prisma.InputJsonValue) ?? undefined,
+      },
+    });
+  }
+
   if (body.alphaUpdates?.length) {
     for (const u of body.alphaUpdates) {
       let finalAlphaId = u.alphaId;
