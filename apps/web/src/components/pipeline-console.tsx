@@ -330,6 +330,26 @@ export function PipelineConsole() {
             </div>
           )}
 
+          {/* Generic Error banner */}
+          {active.status === "FAILED" && active.error && !active.error.includes("BRAIN persona authentication required") && (
+            <div className="rounded-md border border-red-500/30 bg-red-500/10 p-4 mb-4 animate-in fade-in zoom-in duration-300">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="h-5 w-5 text-red-500 mt-0.5" />
+                <div className="flex-1">
+                  <h4 className="text-sm font-semibold text-red-500">Pipeline Failed</h4>
+                  <p className="mt-1 text-xs text-red-200/80 leading-relaxed font-mono whitespace-pre-wrap">
+                    {active.error}
+                  </p>
+                  {active.error.includes("Incorrect email or password") && (
+                    <div className="mt-3 rounded bg-red-950/50 p-3 border border-red-900/50 text-[11px] text-red-300/80">
+                      <strong>Tip:</strong> WorldQuant rejected your credentials. Check for trailing spaces in your password or special characters. Update them in the <strong>Brain Connect</strong> tab.
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Review before submit toggle for active run */}
           <div className="flex items-center justify-between border border-slate-800 px-3 py-2 rounded mb-4 bg-slate-950/20">
             <span className="text-xs text-slate-400">Review before submit (this run)</span>
