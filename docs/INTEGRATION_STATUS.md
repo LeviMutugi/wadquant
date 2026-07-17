@@ -16,7 +16,7 @@ Verified and patched so **web ↔ worker ↔ shared** contracts line up. Correla
 
 ## Fixes applied in this pass
 
-1. **Job type mapping** — Worker now handles web enums (`PIPELINE_RUN`, `BRAIN_AUTH`, `SUBMIT_ALPHA`, `KB_EXTRACT`, `QUOTA_SYNC`, …) as well as standalone lowercase names.
+1. **Job type mapping** — Worker now handles web enums (`PIPELINE_RUN`, `BRAIN_AUTH`, `SUBMIT_ALPHA`, `QUOTA_SYNC`, …) as well as standalone lowercase names. Knowledge base docs are no longer a job type — `/api/knowledge` extracts text synchronously and `/api/pipeline` resolves `knowledgeDocIds` into the `PIPELINE_RUN` payload directly.
 2. **Progress / complete bodies** — Worker sends `JobProgressBody` (`message`, `percent`, `pipelineRunId`, `alphaUpdates`) and `JobCompleteBody` (`{ result, message }`). Complete route also accepts flat legacy payloads.
 3. **BRAIN credentials** — Worker fetches `/api/internal/brain-credentials`; posts auth outcome to `/api/internal/brain-status`.
 4. **Payload normalize** — Nested web `config.settings` flattened for the generator; `reviewBeforeSubmit` / `autoSubmit` / `autonomyMode` respected.

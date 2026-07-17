@@ -25,7 +25,13 @@ interface LlmKey {
   label: string | null;
 }
 
-const PROVIDER_MODELS: Record<string, { value: string; label: string }[]> = {
+export interface KnowledgeDocSummary {
+  id: string;
+  filename: string;
+  status: string;
+}
+
+export const PROVIDER_MODELS: Record<string, { value: string; label: string }[]> = {
   OPENROUTER: [
     { value: "deepseek/deepseek-chat", label: "DeepSeek Chat (V3)" },
     { value: "deepseek/deepseek-reasoner", label: "DeepSeek Reasoner (R1)" },
@@ -136,6 +142,11 @@ interface PipelineRunConfigProps {
   setLlmModel: (v: string) => void;
   customModel: string;
   setCustomModel: (v: string) => void;
+  knowledgeDocs: KnowledgeDocSummary[];
+  useKnowledgeBase: boolean;
+  setUseKnowledgeBase: (v: boolean) => void;
+  selectedDocIds: string[];
+  setSelectedDocIds: (v: string[]) => void;
   inject: string;
   setInject: (v: string) => void;
   startRun: () => void;
@@ -172,11 +183,25 @@ export function PipelineRunConfig({
   setLlmModel,
   customModel,
   setCustomModel,
+  knowledgeDocs,
+  useKnowledgeBase,
+  setUseKnowledgeBase,
+  selectedDocIds,
+  setSelectedDocIds,
   inject,
   setInject,
   startRun,
   loading,
 }: PipelineRunConfigProps) {
+  const readyDocs = knowledgeDocs.filter((d) => d.status === "READY");
+
+  function toggleDoc(id: string) {
+    setSelectedDocIds(
+      selectedDocIds.includes(id)
+        ? selectedDocIds.filter((d) => d !== id)
+        : [...selectedDocIds, id]
+    );
+  }
   function handleProviderChange(prov: string) {
     setSelectedProvider(prov);
     if (prov === "CUSTOM") {
@@ -375,6 +400,57 @@ export function PipelineRunConfig({
                       />
                     </div>
                   )}
+
+                  <div className="space-y-3 pt-2 border-t border-slate-800" data-tour="pipeline-knowledge-base">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="flex items-center gap-1.5 text-sm text-slate-200">
+                          Use knowledge base
+                          <InfoTip>
+                            Injects the plaintext of the selected documents into the prompt sent
+                            to the active provider — works identically for OpenRouter, Gemini,
+                            NVIDIA NIM, DeepSeek, MiniMax, OpenAI, Anthropic, and custom endpoints.
+                          </InfoTip>
+                        </div>
+                        <p className="text-xs text-slate-400">Ground generation in your uploaded research notes / field docs</p>
+                      </div>
+                      <Switch
+                        checked={useKnowledgeBase}
+                        disabled={readyDocs.length === 0}
+                        onCheckedChange={setUseKnowledgeBase}
+                      />
+                    </div>
+
+                    {readyDocs.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center p-4 border border-dashed border-slate-800 bg-slate-900/30 text-center rounded">
+                        <p className="text-xs text-slate-200 font-semibold">No ready documents</p>
+                        <p className="text-[10px] text-slate-400 mt-0.5 max-w-[280px]">Upload a .txt, .md, or .pdf on the Fields / KB page — it becomes selectable here once extraction finishes.</p>
+                        <Button asChild size="sm" variant="secondary" className="mt-3">
+                          <Link href="/dashboard/fields" className="inline-flex items-center gap-1">
+                            Go to Fields / KB
+                          </Link>
+                        </Button>
+                      </div>
+                    ) : (
+                      useKnowledgeBase && (
+                        <ul className="space-y-1 max-h-40 overflow-y-auto animate-in fade-in-0 duration-200">
+                          {readyDocs.map((d) => (
+                            <li key={d.id}>
+                              <label className="flex items-center gap-2 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-900/60 rounded cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  className="h-3.5 w-3.5 accent-emerald-500"
+                                  checked={selectedDocIds.includes(d.id)}
+                                  onChange={() => toggleDoc(d.id)}
+                                />
+                                <span className="truncate">{d.filename}</span>
+                              </label>
+                            </li>
+                          ))}
+                        </ul>
+                      )
+                    )}
+                  </div>
                 </div>
               )
             )}
