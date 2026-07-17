@@ -103,7 +103,7 @@ export function PipelinePromptPlayground({
           <div className="space-y-2">
             <Label className="flex items-center gap-1.5 text-xs text-slate-300">
               User Prompt Template
-              <InfoTip>Instruction containing strategy rules. Supports placeholders: {'{n}'}, {'{region}'}, {'{fields}'}, {'{feedback}'}.</InfoTip>
+              <InfoTip>Instruction containing strategy rules. Supports placeholders: {'{n}'}, {'{region}'}, {'{fields}'}, {'{feedback}'}, {'{knowledge}'}.</InfoTip>
             </Label>
             <Textarea
               value={userPromptTemplate}
@@ -125,6 +125,7 @@ export function PipelinePromptPlayground({
             { name: "{region}", tip: "Geographic market region (e.g. USA)" },
             { name: "{fields}", tip: "Available dataset field tokens" },
             { name: "{feedback}", tip: "Simulation failure reports for refinement loops" },
+            { name: "{knowledge}", tip: "Text from the knowledge base docs selected below — appended automatically if omitted" },
           ].map((v) => (
             <span
               key={v.name}
