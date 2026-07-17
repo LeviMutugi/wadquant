@@ -241,9 +241,12 @@ model KnowledgeDoc {
   kind               String // TXT | MD | PDF
   storagePath        String?
   contentHash        String?
+  /// Parsed plaintext, injected into LLM prompts when this doc is selected on a pipeline run
+  extractedText      String?  @db.Text
+  /// { charCount, truncated, error } — extraction metadata, never invent client-side
   extractedSummaries Json?
   hashes             Json?
-  status             String   @default("UPLOADED") // UPLOADED | EXTRACTING | READY | FAILED
+  status             String   @default("UPLOADED") // UPLOADED | READY | FAILED
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 

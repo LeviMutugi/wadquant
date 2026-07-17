@@ -17,7 +17,6 @@ export const JOB_TYPES = [
   "BRAIN_AUTH",
   "BRAIN_PERSONA_POLL",
   "QUOTA_SYNC",
-  "KB_EXTRACT",
 ] as const;
 
 export const JobTypeSchema = z.enum(JOB_TYPES);
@@ -139,6 +138,12 @@ export const PipelineRunJobPayloadSchema = z.object({
   reviewBeforeSubmit: z.boolean(),
   autoSubmit: z.boolean().optional(),
   mock: z.boolean().optional(),
+  /**
+   * Resolved plaintext from config.knowledgeDocIds — already fetched, decrypted-N/A,
+   * and length-bounded server-side. The worker appends this to the LLM user prompt
+   * verbatim; it never re-fetches KnowledgeDoc rows itself.
+   */
+  knowledgeContext: z.string().optional(),
 });
 export type PipelineRunJobPayload = z.infer<typeof PipelineRunJobPayloadSchema>;
 
@@ -177,14 +182,6 @@ export const QuotaSyncJobPayloadSchema = z.object({
 });
 export type QuotaSyncJobPayload = z.infer<typeof QuotaSyncJobPayloadSchema>;
 
-export const KbExtractJobPayloadSchema = z.object({
-  knowledgeDocId: z.string(),
-  tenantId: z.string(),
-  filename: z.string(),
-  kind: z.enum(["TXT", "MD", "PDF"]),
-});
-export type KbExtractJobPayload = z.infer<typeof KbExtractJobPayloadSchema>;
-
 export const JobPayloadSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("PIPELINE_RUN"), data: PipelineRunJobPayloadSchema }),
   z.object({ type: z.literal("SIMULATE_ALPHA"), data: SimulateAlphaJobPayloadSchema }),
@@ -192,7 +189,6 @@ export const JobPayloadSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("BRAIN_AUTH"), data: BrainAuthJobPayloadSchema }),
   z.object({ type: z.literal("BRAIN_PERSONA_POLL"), data: BrainAuthJobPayloadSchema }),
   z.object({ type: z.literal("QUOTA_SYNC"), data: QuotaSyncJobPayloadSchema }),
-  z.object({ type: z.literal("KB_EXTRACT"), data: KbExtractJobPayloadSchema }),
 ]);
 export type JobPayload = z.infer<typeof JobPayloadSchema>;
 

@@ -132,6 +132,7 @@ class LLMClient:
         region: str = "USA",
         fields: list[str] | None = None,
         feedback: str | None = None,
+        knowledge_context: str | None = None,
         system_prompt: str | None = None,
         user_prompt_template: str | None = None,
     ) -> list[str]:
@@ -181,6 +182,45 @@ class LLMClient:
                 state.attempt_number, self.max_retries, state.outcome.exception() if state.outcome else None,
             ),
         )
+
+        system = system_prompt or (
+            "You are a quantitative researcher writing WorldQuant BRAIN FASTEXPR alphas. "
+            "Return ONLY a JSON array of expression strings. No markdown."
+        )
+
+        # Defensive cap — the web app already bounds this, but the worker never
+        # trusts an upstream size guarantee for text going into a prompt.
+        if knowledge_context and len(knowledge_context) > 12_000:
+            knowledge_context = knowledge_context[:12_000]
+
+        if user_prompt_template:
+            user = user_prompt_template
+            user = user.replace("{n}", str(n))
+            user = user.replace("{region}", str(region))
+            user = user.replace("{fields}", ", ".join(fields[:20]))
+            user = user.replace("{feedback}", feedback or "")
+            if "{knowledge}" in user:
+                user = user.replace("{knowledge}", knowledge_context or "")
+            elif knowledge_context:
+                # Custom templates predating this feature (or ones that never added the
+                # placeholder) still get the knowledge base — the toggle must always work.
+                user += (
+                    "\n\nReference knowledge base (user-uploaded context — use as domain "
+                    f"grounding, do not copy verbatim):\n{knowledge_context}"
+                )
+        else:
+            user = (
+                f"Propose {n} diverse REGULAR FASTEXPR alpha expressions for region={region}. "
+                f"Prefer fields from: {', '.join(fields[:20])}. "
+                "Use operators like ts_delta, ts_rank, ts_zscore, group_rank, rank. "
+            )
+            if feedback:
+                user += f" Feedback from prior fails: {feedback[:500]}"
+            if knowledge_context:
+                user += (
+                    "\n\nReference knowledge base (user-uploaded context — use as domain "
+                    f"grounding, do not copy verbatim):\n{knowledge_context}"
+                )
 
         try:
             content = retrying(self._chat_classified, system, user)

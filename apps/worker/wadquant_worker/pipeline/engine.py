@@ -47,7 +47,6 @@ _JOB_TYPE_MAP: dict[str, str] = {
     "brain_auth": "brain_auth",
     "QUOTA_SYNC": "quota_sync",
     "quota_sync": "quota_sync",
-    "KB_EXTRACT": "kb_ingest",
     "kb_ingest": "kb_ingest",
 }
 
@@ -761,6 +760,12 @@ class PipelineEngine:
         *,
         progress: ProgressFn | None = None,
     ) -> PipelineResult:
+        """Standalone CLI utility: mark loser hashes/fingerprints in the monotone KB.
+
+        Unrelated to document knowledge base uploads (see apps/web `/api/knowledge`,
+        which extracts and injects doc text into LLM prompts on its own — the web app
+        never enqueues this job type).
+        """
         result = PipelineResult(job_id=job_id, job_type=job_type)
         losers = payload.get("losers") or payload.get("hashes") or []
         for item in losers:
@@ -888,6 +893,9 @@ class PipelineEngine:
             env_model=env_model,
             max_retries=max_retries,
         )
+        # Web resolves config.knowledgeDocIds -> plaintext server-side and hands it to
+        # the worker as a plain string, so this reaches every provider identically.
+        knowledge_context = payload.get("knowledgeContext") or payload.get("knowledge_context")
         if client:
             def propose(p: dict[str, Any], n: int) -> LLMCallResult:
                 # LLMConfigError intentionally propagates — the generator
@@ -898,6 +906,7 @@ class PipelineEngine:
                     region=p.get("region", "USA"),
                     fields=p.get("fields"),
                     feedback=p.get("llm_feedback"),
+                    knowledge_context=knowledge_context,
                     system_prompt=config.get("systemPrompt"),
                     user_prompt_template=config.get("userPromptTemplate"),
                     multi_strand=config.get("multiStrand", True),

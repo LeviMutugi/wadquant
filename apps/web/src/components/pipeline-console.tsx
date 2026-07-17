@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { AlertTriangle } from "lucide-react";
 import { PipelineCommandCenter } from "@/components/viz/pipeline-command-center";
 import { PipelineRunConfig, type GenerationMode } from "@/components/pipeline-run-config";
+import { PipelineRunConfig, PROVIDER_MODELS, type KnowledgeDocSummary } from "@/components/pipeline-run-config";
 import { PipelinePromptPlayground } from "@/components/pipeline-prompt-playground";
 
 type Run = {
@@ -51,6 +52,11 @@ export function PipelineConsole() {
   const [llmModel, setLlmModel] = useState("");
   const [customModel, setCustomModel] = useState("");
 
+  /* --- Knowledge base states --- */
+  const [knowledgeDocs, setKnowledgeDocs] = useState<KnowledgeDocSummary[]>([]);
+  const [useKnowledgeBase, setUseKnowledgeBase] = useState(false);
+  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
+
   /* --- Prompt Engineering Playground states --- */
   const [systemPrompt, setSystemPrompt] = useState(
     "You are a quantitative researcher writing WorldQuant BRAIN FASTEXPR alphas.\nReturn ONLY a JSON array of expression strings. No markdown."
@@ -73,11 +79,28 @@ export function PipelineConsole() {
           setGenerationMode("HYBRID");
           const firstKey = data.keys[0];
           setSelectedProvider(firstKey.provider);
-          setLlmModel("deepseek/deepseek-chat");
+          if (firstKey.provider === "CUSTOM") {
+            setLlmModel("custom");
+          } else {
+            const models = PROVIDER_MODELS[firstKey.provider] || [];
+            setLlmModel(models[0]?.value ?? "");
+          }
         }
       }
     } catch (err) {
       console.error("Failed to load LLM keys:", err);
+    }
+  }, []);
+
+  const loadKnowledgeDocs = useCallback(async () => {
+    try {
+      const res = await fetch("/api/knowledge");
+      if (res.ok) {
+        const data = await res.json();
+        setKnowledgeDocs(data.docs || []);
+      }
+    } catch (err) {
+      console.error("Failed to load knowledge docs:", err);
     }
   }, []);
 
@@ -92,8 +115,9 @@ export function PipelineConsole() {
 
   useEffect(() => {
     loadKeys();
+    loadKnowledgeDocs();
     refresh();
-  }, [loadKeys, refresh]);
+  }, [loadKeys, loadKnowledgeDocs, refresh]);
 
   useEffect(() => {
     refresh();
@@ -142,6 +166,11 @@ export function PipelineConsole() {
             llmModel: llmEnabled ? finalModel : undefined,
             systemPrompt: llmEnabled ? systemPrompt : undefined,
             userPromptTemplate: llmEnabled ? userPromptTemplate : undefined,
+            llmProvider: enableLlm ? selectedProvider : undefined,
+            llmModel: enableLlm ? finalModel : undefined,
+            systemPrompt: enableLlm ? systemPrompt : undefined,
+            userPromptTemplate: enableLlm ? userPromptTemplate : undefined,
+            knowledgeDocIds: enableLlm && useKnowledgeBase ? selectedDocIds : undefined,
             paceToLimitMinusOne: true,
             generationMethods,
             injectExpressions,
@@ -183,6 +212,15 @@ export function PipelineConsole() {
     await refresh();
   }
 
+  function toggleUseKnowledgeBase(v: boolean) {
+    setUseKnowledgeBase(v);
+    // Default to "everything ready" on first enable so the toggle alone is enough;
+    // users can still deselect individual docs afterward.
+    if (v && selectedDocIds.length === 0) {
+      setSelectedDocIds(knowledgeDocs.filter((d) => d.status === "READY").map((d) => d.id));
+    }
+  }
+
   const active = runs.find((r) => r.id === activeId) ?? runs[0];
 
   return (
@@ -222,6 +260,11 @@ export function PipelineConsole() {
         setLlmModel={setLlmModel}
         customModel={customModel}
         setCustomModel={setCustomModel}
+        knowledgeDocs={knowledgeDocs}
+        useKnowledgeBase={useKnowledgeBase}
+        setUseKnowledgeBase={toggleUseKnowledgeBase}
+        selectedDocIds={selectedDocIds}
+        setSelectedDocIds={setSelectedDocIds}
         inject={inject}
         setInject={setInject}
         startRun={startRun}
