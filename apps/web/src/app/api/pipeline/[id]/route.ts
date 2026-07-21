@@ -1,7 +1,11 @@
 import { NextRequest } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireSession } from "@/lib/session";
 import { getPrimaryTenantForUser } from "@/lib/tenant";
+import { enqueueJob } from "@/lib/jobs";
+import { isBrainMock } from "@/lib/worker-auth";
+import { buildKnowledgeContext } from "@/lib/kb-extract";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -61,6 +65,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   } else if (body.action === "resume") {
     data.status = "RUNNING";
     data.paused = false;
+    data.error = null;
   } else if (body.action === "kill") {
     data.status = "KILLED";
     data.paused = true;
@@ -78,5 +83,46 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     where: { id },
     data,
   });
+
+  // A PAUSED run's worker job already terminated (e.g. it hit a "biometric
+  // scan required" wall mid-session — see the persona banner in the
+  // pipeline console). Flipping the status back to RUNNING alone wouldn't
+  // pick generation back up, so resume re-enqueues a fresh PIPELINE_RUN job
+  // with the run's original config to actually continue the session.
+  if (body.action === "resume" && run.status === "PAUSED") {
+    const config = run.config as Record<string, unknown>;
+    let knowledgeContext: string | undefined;
+    const knowledgeDocIds = config.knowledgeDocIds as string[] | undefined;
+    if (knowledgeDocIds?.length) {
+      const docs = await prisma.knowledgeDoc.findMany({
+        where: { id: { in: knowledgeDocIds }, tenantId: run.tenantId, status: "READY" },
+        select: { filename: true, extractedText: true },
+      });
+      const usable = docs.filter(
+        (d): d is { filename: string; extractedText: string } => !!d.extractedText
+      );
+      if (usable.length) {
+        knowledgeContext = buildKnowledgeContext(usable);
+      }
+    }
+
+    await enqueueJob({
+      tenantId: run.tenantId,
+      type: "PIPELINE_RUN",
+      pipelineRunId: run.id,
+      payload: {
+        pipelineRunId: run.id,
+        brainAccountId: run.brainAccountId,
+        tenantId: run.tenantId,
+        config,
+        autonomyMode: run.autonomyMode,
+        reviewBeforeSubmit: (data.reviewBeforeSubmit as boolean) ?? run.reviewBeforeSubmit,
+        autoSubmit: (data.autoSubmit as boolean) ?? run.autoSubmit,
+        mock: isBrainMock(),
+        knowledgeContext,
+      } as unknown as Prisma.InputJsonValue,
+    });
+  }
+
   return Response.json({ run: updated });
 }

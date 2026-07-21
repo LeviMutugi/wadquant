@@ -302,10 +302,16 @@ export function PipelineConsole() {
               <div className="flex items-start gap-3">
                 <AlertTriangle className="h-5 w-5 text-amber-500 mt-0.5" />
                 <div className="flex-1">
-                  <h4 className="text-sm font-semibold text-amber-500">Biometric Authentication Required</h4>
+                  <h4 className="text-sm font-semibold text-amber-500">Biometric scan needed for this run</h4>
                   <p className="mt-1 text-xs text-amber-200/80 leading-relaxed">
-                    WorldQuant BRAIN requires a face scan to verify your active session.
+                    WorldQuant BRAIN needs a face scan to verify this pipeline session before it can
+                    continue. This is a one-time check per session — it wasn&apos;t required when you
+                    saved credentials in Brain Connect.
                   </p>
+                  <ol className="mt-3 list-decimal space-y-1 pl-4 text-xs text-amber-200/70">
+                    <li>Click <strong>Open Biometric Scan</strong> and complete it in the new tab.</li>
+                    <li>Come back here and click <strong>Resume Pipeline</strong> to continue exactly where it left off.</li>
+                  </ol>
                   <div className="mt-4 flex flex-wrap gap-3">
                     <Button
                       size="sm"

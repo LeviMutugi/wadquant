@@ -56,9 +56,9 @@ export const TOURS: Record<string, PageTour> = {
       },
       {
         target: "brain-persona",
-        title: "Complete persona verification",
+        title: "Biometrics are per pipeline session",
         description:
-          "WorldQuant requires a biometric/persona check for new sessions. Sign in to BRAIN in your browser, complete the check, then come back and click 'I've completed biometrics' so Wadquant can authenticate.",
+          "No biometric check is needed here — saving credentials is enough. If WorldQuant requires a face scan, it only happens the first time you run a pipeline with this account, and you'll see a live prompt with a direct link right in the Pipeline console.",
       },
     ],
   },

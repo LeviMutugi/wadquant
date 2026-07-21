@@ -4,14 +4,16 @@ import { prisma } from "@/lib/db";
 import { encryptSecret } from "@/lib/crypto";
 import { requireSession } from "@/lib/session";
 import { getPrimaryTenantForUser } from "@/lib/tenant";
-import { enqueueJob } from "@/lib/jobs";
-import { isBrainMock } from "@/lib/worker-auth";
 
 /**
  * POST /api/brain/connect
  * Body: { email: string, password: string, label?: string }
  * Response: { id, email, label, personaStatus }
- * Encrypts password with AES-256-GCM; enqueues BRAIN_AUTH job for worker.
+ * Encrypts password with AES-256-GCM and stores it. No BRAIN session or
+ * biometric/persona check happens here — that only happens per pipeline
+ * run, the first time this account is actually used (see PIPELINE_RUN
+ * handling in the worker), so a saved-but-unused account never nags for
+ * biometrics it doesn't need yet.
  */
 export async function POST(req: NextRequest) {
   const { session, error } = await requireSession();
@@ -56,7 +58,7 @@ export async function POST(req: NextRequest) {
           encryptedPassword: enc.ciphertext,
           passwordIv: enc.iv,
           passwordAuthTag: enc.authTag,
-          personaStatus: "PENDING",
+          personaStatus: "NOT_STARTED",
           lastAuthError: null,
         },
       })
@@ -68,26 +70,9 @@ export async function POST(req: NextRequest) {
           encryptedPassword: enc.ciphertext,
           passwordIv: enc.iv,
           passwordAuthTag: enc.authTag,
-          personaStatus: "PENDING",
+          personaStatus: "NOT_STARTED",
         },
       });
-
-  if (!isBrainMock()) {
-    await enqueueJob({
-      tenantId: tenant.id,
-      type: "BRAIN_AUTH",
-      payload: {
-        brainAccountId: account.id,
-        tenantId: tenant.id,
-        reason: "CONNECT",
-      },
-    });
-  } else {
-    await prisma.brainAccount.update({
-      where: { id: account.id },
-      data: { lastAuthAt: new Date(), personaStatus: "PENDING" },
-    });
-  }
 
   return Response.json({
     id: account.id,

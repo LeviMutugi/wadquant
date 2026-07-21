@@ -59,21 +59,6 @@ export function BrainConnectForm() {
     }
   }
 
-  async function onPersonaComplete(brainAccountId: string) {
-    const res = await fetch("/api/brain/persona/complete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ brainAccountId }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      toast.error(data.error || "Failed");
-      return;
-    }
-    toast.success("Persona marked complete — re-auth queued");
-    await refresh();
-  }
-
   return (
     <div className="space-y-6">
       <Panel
@@ -124,35 +109,21 @@ export function BrainConnectForm() {
         </form>
       </Panel>
 
-      <Panel
-        title="Biometric / persona"
-        description="Complete WorldQuant persona verification in the BRAIN portal, then confirm here."
-      >
+      <Panel title="Connected accounts" description="No biometric check needed here — that's handled per pipeline run.">
         <div data-tour="brain-persona">
-          <div className="flex items-center gap-1.5 mb-3">
-            <span className="text-sm text-slate-300">Verification steps</span>
+          <div className="mb-4 flex items-start gap-1.5 rounded border border-slate-800 bg-slate-950/50 px-3 py-2.5 text-sm text-slate-400">
+            <span>
+              Biometrics are checked once per pipeline session, not when you save credentials.
+              You&apos;ll only be prompted in the <strong>Pipeline console</strong> if BRAIN asks for
+              a face scan when a run starts.
+            </span>
             <InfoTip>
-              WorldQuant requires persona/biometric verification. Complete it on their platform, then confirm here.
+              WorldQuant BRAIN may require a biometric / face-scan check the first time an account
+              starts a new session. That check happens live, per pipeline run — the Pipeline
+              Console shows a banner with a direct link when it&apos;s needed, so you never have to
+              hunt for it here.
             </InfoTip>
           </div>
-          <ol className="mb-4 list-decimal space-y-1 pl-5 text-sm text-slate-400">
-            <li>
-              Open{" "}
-              <a
-                href="https://platform.worldquantbrain.com"
-                target="_blank"
-                rel="noreferrer"
-                className="text-emerald-400 underline"
-              >
-                platform.worldquantbrain.com
-              </a>{" "}
-              and sign in.
-            </li>
-            <li>Complete any biometric / persona prompts shown by BRAIN.</li>
-            <li>
-              Return here and click <em>I&apos;ve completed biometrics</em>.
-            </li>
-          </ol>
 
           <div className="space-y-3">
             {(status?.accounts ?? []).map((a) => (
@@ -169,10 +140,18 @@ export function BrainConnectForm() {
                           ? "pass"
                           : a.personaStatus === "FAILED"
                             ? "fail"
-                            : "warn"
+                            : a.personaStatus === "NOT_STARTED"
+                              ? "muted"
+                              : "warn"
                       }
                     >
-                      {a.personaStatus}
+                      {a.personaStatus === "NOT_STARTED"
+                        ? "Not verified yet"
+                        : a.personaStatus === "PENDING"
+                          ? "Scan needed on next run"
+                          : a.personaStatus === "COMPLETED"
+                            ? "Verified this session"
+                            : "Auth failed"}
                     </Badge>
                     {a.lastAuthAt && (
                       <span className="text-[10px] text-slate-500">
@@ -180,15 +159,10 @@ export function BrainConnectForm() {
                       </span>
                     )}
                   </div>
+                  {a.personaStatus === "FAILED" && a.lastAuthError && (
+                    <p className="mt-1 text-[11px] text-red-400">{a.lastAuthError}</p>
+                  )}
                 </div>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => onPersonaComplete(a.id)}
-                  disabled={a.personaStatus === "COMPLETED"}
-                >
-                  I&apos;ve completed biometrics
-                </Button>
               </div>
             ))}
             {!status?.accounts?.length && (
