@@ -32,7 +32,7 @@ export async function GET() {
     },
     flags: {
       brainMock: process.env.BRAIN_MOCK === "1" || process.env.BRAIN_MOCK === "true",
-      autoSubmitDefault: true,
+      autoSubmitDefault: false,
       paceToLimitMinusOne: true,
     },
     user: {

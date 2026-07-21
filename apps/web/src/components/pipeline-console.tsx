@@ -38,7 +38,7 @@ export function PipelineConsole() {
   const [neutralization, setNeutralization] = useState("INDUSTRY");
   const [language, setLanguage] = useState<"FASTEXPR" | "SUPER">("FASTEXPR");
   const [inject, setInject] = useState("");
-  const [autoSubmit, setAutoSubmit] = useState(true);
+  const [autoSubmit, setAutoSubmit] = useState(false);
   const [reviewBeforeSubmit, setReviewBeforeSubmit] = useState(false);
   const [maxSims, setMaxSims] = useState("100");
   const [loading, setLoading] = useState(false);

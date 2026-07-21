@@ -143,8 +143,8 @@ model PipelineRun {
   config             Json
   autonomyMode       String   @default("AUTO") // AUTO | ASSISTED | MANUAL
   reviewBeforeSubmit Boolean  @default(false)
-  /// When true, auto-submit is enabled (default ON per product defaults)
-  autoSubmit         Boolean  @default(true)
+  /// When true, auto-submit is enabled (default OFF — passing alphas wait in the Submit Queue until approved)
+  autoSubmit         Boolean  @default(false)
   paused             Boolean  @default(false)
   progressMessage    String?
   progressPercent    Int?

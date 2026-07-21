@@ -281,10 +281,10 @@ export default function HowItWorksPage() {
             </dl>
           </div>
 
-          <div className="mt-3 rounded border border-amber-800/40 bg-amber-950/20 px-3 py-2 text-xs text-amber-200">
-            <strong>⚠️ Important:</strong> Auto-submit is <strong>ON</strong> by default.
-            If you want to review alphas before they&apos;re submitted to BRAIN, toggle
-            &quot;Review before submit&quot; ON before starting the pipeline.
+          <div className="mt-3 rounded border border-slate-700 bg-slate-800/40 px-3 py-2 text-xs text-slate-300">
+            <strong className="text-slate-200">Note:</strong> Auto-submit is <strong>OFF</strong> by default.
+            Passing alphas wait in the Submit Queue for your approval. Toggle
+            &quot;Auto-submit&quot; ON before starting the pipeline if you want fully autonomous submission.
           </div>
 
           <Checklist
@@ -292,7 +292,7 @@ export default function HowItWorksPage() {
               "Configure the run settings (region, universe, delay, etc.)",
               "Select the LLM model to use for generation",
               "Set the max simulations count (e.g., 100 for a test run)",
-              "Decide on auto-submit: ON for fully autonomous, OFF for manual control",
+              "Decide on auto-submit: OFF (default) holds alphas for review, ON submits automatically",
               "Optionally paste inject expressions (your own FASTEXPR formulas)",
               "Click 'Start pipeline' to begin",
             ]}

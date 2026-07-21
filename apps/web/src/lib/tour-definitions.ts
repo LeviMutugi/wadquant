@@ -27,7 +27,7 @@ export const TOURS: Record<string, PageTour> = {
         target: "overview-safety",
         title: "Safety & pacing notice",
         description:
-          "Simulations are automatically paced to limit−1 so you never burn your full daily quota. Auto-submit is ON by default — enable review-before-submit on the Pipeline page if you want a human gate.",
+          "Simulations are automatically paced to limit−1 so you never burn your full daily quota. Auto-submit is OFF by default — passing alphas wait for your approval unless you turn it on for a fully autonomous run.",
       },
       {
         target: "overview-runs",
@@ -94,9 +94,9 @@ export const TOURS: Record<string, PageTour> = {
     steps: [
       {
         target: "pipeline-warning",
-        title: "Auto-submit is ON by default",
+        title: "Auto-submit is OFF by default",
         description:
-          "This is the most important thing to know: when auto-submit is enabled, any alpha that passes all BRAIN is.checks will be submitted automatically. Enable review-before-submit if you want to approve each alpha manually.",
+          "Passing alphas wait in the Submit Queue for your approval unless you turn auto-submit on. Turn it on if you want any alpha that passes all BRAIN is.checks to be submitted automatically with no review step.",
       },
       {
         target: "pipeline-settings",
@@ -114,7 +114,7 @@ export const TOURS: Record<string, PageTour> = {
         target: "pipeline-auto-submit",
         title: "Auto-submit toggle",
         description:
-          "Toggle this OFF to prevent automatic submission. Alphas will still be generated and simulated, but you'll need to submit them manually from the Submit Queue.",
+          "Off by default: alphas are still generated and simulated, but passing ones wait in the Submit Queue for you to approve. Toggle this ON if you want passing alphas submitted automatically with no review step.",
       },
       {
         target: "pipeline-review",
@@ -246,7 +246,7 @@ export const TOURS: Record<string, PageTour> = {
         target: "settings-defaults",
         title: "System defaults",
         description:
-          "Auto-submit is ON by default, pacing is set to limit−1, and mock mode shows whether BRAIN API calls are real or simulated. These are system-level settings.",
+          "Auto-submit is OFF by default, pacing is set to limit−1, and mock mode shows whether BRAIN API calls are real or simulated. These are system-level settings.",
       },
     ],
   },

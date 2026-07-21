@@ -82,8 +82,8 @@ export default async function DashboardOverview() {
         data-tour="overview-safety"
       >
         <strong className="font-medium">Safety:</strong> simulations are paced to
-        limit−1. Auto-submit is <em>ON</em> by default — enable review-before-submit
-        on the pipeline console if you want a human gate.
+        limit−1. Auto-submit is <em>OFF</em> by default — passing alphas wait in
+        the Submit Queue until you approve them, unless you turn auto-submit on.
       </div>
 
       <Panel

@@ -54,7 +54,7 @@ export default async function SettingsPage() {
       <Panel title="Defaults">
         <ul className="space-y-2 text-sm text-slate-400" data-tour="settings-defaults">
           <li>
-            Auto-submit: <span className="text-amber-300">ON</span> by default
+            Auto-submit: <span className="text-emerald-400">OFF</span> by default
           </li>
           <li>Review-before-submit: toggle per run / submit queue</li>
           <li>

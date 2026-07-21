@@ -17,7 +17,7 @@ import { PipelineConfigSchema } from "@wadquant/shared";
  *   config: PipelineConfig,
  *   autonomyMode?: "AUTO"|"ASSISTED"|"MANUAL",
  *   reviewBeforeSubmit?: boolean,  // default false
- *   autoSubmit?: boolean,          // default true
+ *   autoSubmit?: boolean,          // default false
  * }
  */
 export async function GET() {
@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
       config: PipelineConfigSchema,
       autonomyMode: z.enum(["AUTO", "ASSISTED", "MANUAL"]).default("AUTO"),
       reviewBeforeSubmit: z.boolean().default(false),
-      autoSubmit: z.boolean().default(true),
+      autoSubmit: z.boolean().default(false),
     })
     .parse(await req.json());
 
