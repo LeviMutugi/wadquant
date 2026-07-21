@@ -144,6 +144,7 @@ class LLMClient:
             region=region,
             fields=fields,
             feedback=feedback,
+            knowledge_context=knowledge_context,
             system_prompt=system_prompt,
             user_prompt_template=user_prompt_template,
             multi_strand=False,
@@ -157,6 +158,7 @@ class LLMClient:
         region: str = "USA",
         fields: list[str] | None = None,
         feedback: str | None = None,
+        knowledge_context: str | None = None,
         system_prompt: str | None = None,
         user_prompt_template: str | None = None,
         multi_strand: bool = True,
@@ -181,11 +183,6 @@ class LLMClient:
                 "LLM call attempt %d/%d failed, retrying: %s",
                 state.attempt_number, self.max_retries, state.outcome.exception() if state.outcome else None,
             ),
-        )
-
-        system = system_prompt or (
-            "You are a quantitative researcher writing WorldQuant BRAIN FASTEXPR alphas. "
-            "Return ONLY a JSON array of expression strings. No markdown."
         )
 
         # Defensive cap — the web app already bounds this, but the worker never
